@@ -253,6 +253,9 @@ function StoreBridge({
         }
         if (cancelled || provisionedRef.current) return;
 
+        // db.table() throws StoreNotReadyError until ready() resolves; the anonymous path has no
+        // sync above to await it.
+        await db.ready();
         const existingSettings = await db
           .table('user_settings')
           .filter((r) => !r.__deleted)
