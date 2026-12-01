@@ -69,26 +69,19 @@ is required first — is nutrition in scope for CheckList?**
     in-memory Jazz sync, and neither has run on checklist-test yet
   - run `npm run provision:prod`
   - replace `REPLACE_WITH_PROD_DATABASE_ID` in `deploy.conf`
-  - set `ROWBOAT_DATABASE_ID` and `BIND_HOST=127.0.0.1` in `backend/secrets.env`
+  - set `ROWBOAT_DATABASE_ID` in `backend/secrets.env`, and leave `BIND_HOST` unset so the
+    backend binds `127.0.0.1`
   - start the backend on a fresh auth DB — a Jazz-era DB fails with
     `no such column: target_group_id`
 
-- **Upgrade `better-auth` and `proxy-addr` in the backend.** `checklist-api` and
-  `checklist-api-test` on apps run `better-auth` 1.5.6 and `proxy-addr` 2.0.7 (read from
-  `/var/lib/checklist-api*/node_modules` on 2026-11-30); `package.json` and `backend/package.json`
-  pin `better-auth` to `1.5.6`. The 2026-10-07 host audit asks for 1.6.11 or later and a current
-  `proxy-addr`. Bump, rerun the sign-in tests, redeploy test then prod.
-
 - **Rotate the prod backend secrets.** From the 2026-07-06 deploy until 2026-11-30,
   `/var/lib/checklist-api/secrets.env` held a copy of `/var/lib/checklist-api.env` at mode 644 in a
-  755 directory, readable by every user on apps. The copy is gone (moved to a root-only backup), but
-  every secret in it (better-auth secret, OAuth client secrets) should be treated as exposed to the
-  other service users and replaced.
-
-- **Public source maps embed `sourcesContent`.** `vite.config.ts` sets `sourcemap: true`, so
-  `checklist-app.rkroll.com` serves `assets/index-*.js.map`, `assets/vendor-jazz-*.js.map` and
-  `sw.js.map` with the full sources (checked 2026-11-30). Use `sourcemap: 'hidden'` and keep the
-  maps off the server, or drop them.
+  755 directory, readable by every user on apps. The copy has been deleted, but every secret in it
+  (better-auth secret, OAuth client secrets) should be treated as exposed to the other service
+  users and replaced. better-auth encrypts the JWT plugin's private signing key in
+  the `jwks` table with `BETTER_AUTH_SECRET`, so a new secret alone makes `/api/auth/token` fail
+  with "Failed to decrypt private key", which stops sync. Delete the `jwks` rows in the same step
+  so a new key is minted, and check that rowboat fetches the new key from the JWKS URL.
 
 - **Billing routes are not mounted.** `backend/src/billing/routes.ts` (tiers, checkout, webhook)
   exists but `backend/src/index.ts` never wires it, so the deploy smoke test no longer checks

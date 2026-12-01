@@ -3,8 +3,13 @@
 // RBAC and the folder-group mint are NOT here any more — hosted rowboat owns them.
 import type { Express } from 'express';
 import request from 'supertest';
-import { afterEach, describe, expect, it } from 'vitest';
-import { createServer, type RowboatServer, type ServerConfig } from '../index.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  configFromEnv,
+  createServer,
+  type RowboatServer,
+  type ServerConfig,
+} from '../index.js';
 
 const AUTH_SECRET = 'test-secret-test-secret-test-secret';
 const DATABASE_ID = 'db_test_tenant';
@@ -74,6 +79,17 @@ describe('listen address', () => {
       expect(http.address()).toMatchObject({ address: '127.0.0.1' });
     } finally {
       await new Promise((resolve) => http.close(resolve));
+    }
+  });
+
+  it('defaults to loopback when BIND_HOST is unset', () => {
+    vi.stubEnv('BIND_HOST', undefined);
+    vi.stubEnv('ROWBOAT_DATABASE_ID', DATABASE_ID);
+    vi.stubEnv('ROWBOAT_URL', 'http://rowboat.test');
+    try {
+      expect(configFromEnv().host).toBe('127.0.0.1');
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 });

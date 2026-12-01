@@ -228,7 +228,7 @@ export async function createServer(config: ServerConfig): Promise<RowboatServer>
   };
 }
 
-function configFromEnv(): ServerConfig {
+export function configFromEnv(): ServerConfig {
   const isProd = process.env.NODE_ENV === 'production';
   // Explicit, named test-only switch (never a silent default): with no SMTP configured, the
   // pre-port design already requires an admin/manual verification path in prod (see
@@ -281,7 +281,8 @@ function configFromEnv(): ServerConfig {
 
   return {
     port: Number(process.env.PORT) || 3001,
-    host: process.env.BIND_HOST || '::',
+    // Apache on the same host is the only client.
+    host: process.env.BIND_HOST || '127.0.0.1',
     dbPath,
     frontendUrl,
     baseUrl: frontendUrl,

@@ -74,8 +74,8 @@ function serveWebsiteFiles(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   build: {
-    // Enable source maps in production for better debugging
-    sourcemap: true,
+    // Off: the web root is public, and the maps would serve the full sources.
+    sourcemap: false,
     // Strip console.log/warn in production (keeps some from vendor libs)
     esbuild: {
       drop: ['debugger', 'console'],
@@ -183,6 +183,7 @@ export default defineConfig({
             },
           },
         ],
+        sourcemap: false,
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,

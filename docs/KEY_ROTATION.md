@@ -77,8 +77,20 @@ but which may still hold real values for accounts created before the rowboat por
 | Legacy `encryptedCredentials`/`accountID` (if populated) | ✗ Undecryptable unless re-encrypted first |
 | Users currently logged in | ✗ Must re-authenticate |
 | New logins | ✓ Work with new secret |
+| JWT signing key (`jwks` table) | ✗ Undecryptable: `/api/auth/token` fails and sync stops |
 
-**This is the only secret where rotation affects sessions and the legacy credential columns.**
+**This is the only secret where rotation affects sessions, the JWT signing key and the legacy
+credential columns.**
+
+better-auth's JWT plugin stores its private signing key in the `jwks` table, encrypted with
+`BETTER_AUTH_SECRET`. After a new secret, `/api/auth/token` fails with "Failed to decrypt private
+key", so no client can get a data-plane token. Delete the `jwks` rows when the new secret goes in,
+so the next token request mints a new key, then check that rowboat accepts tokens signed with it
+(it fetches the key from `/api/auth/jwks`):
+
+```bash
+sudo -u checklist sqlite3 /var/lib/checklist-api-data/checklist-api/data/auth.db "DELETE FROM jwks;"
+```
 
 ### Rotation Steps
 
@@ -91,10 +103,10 @@ npm run rotate -- better-auth --dry-run
 # 2. Run actual rotation (generates new secret, re-encrypts all users)
 npm run rotate better-auth
 
-# 3. Redeploy
+# 3. Redeploy, then delete the jwks rows on the host (see above)
 ./deploy-full.sh prod
 
-# 4. Test OAuth login
+# 4. Test OAuth login, then that lists sync
 ```
 
 ### Options

@@ -101,7 +101,7 @@ sudo nano /var/lib/checklist-api.env
 # - BETTER_AUTH_SECRET
 # - GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
 # - STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
-# - BIND_HOST=127.0.0.1 (Apache is the only client; unset binds every interface, `::`)
+# BIND_HOST defaults to 127.0.0.1, since Apache is the only client; leave it unset.
 
 # Save and restart service
 sudo systemctl restart checklist-api
@@ -118,8 +118,9 @@ sudo systemctl restart checklist-api
   the tenant to the schema lock's last version, and a bundle built against an older lock is then
   refused on every sync with `409 schema_behind`.
 - `backend/secrets-test.env` needs `ROWBOAT_DATABASE_ID`,
-  `ROWBOAT_URL=https://rowboat.rkroll.com`,
-  `FRONTEND_URL=https://checklist-test.rkroll.com`, and `BIND_HOST=127.0.0.1`.
+  `ROWBOAT_URL=https://rowboat.rkroll.com`, and
+  `FRONTEND_URL=https://checklist-test.rkroll.com`. The backend binds `127.0.0.1` unless
+  `BIND_HOST` says otherwise.
 - The backend needs a fresh auth DB — a Jazz-era one fails with
   `no such column: target_group_id`.
 - `./deploy-full.sh test update` deploys both halves.
