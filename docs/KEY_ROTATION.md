@@ -84,13 +84,21 @@ credential columns.**
 
 better-auth's JWT plugin stores its private signing key in the `jwks` table, encrypted with
 `BETTER_AUTH_SECRET`. After a new secret, `/api/auth/token` fails with "Failed to decrypt private
-key", so no client can get a data-plane token. Delete the `jwks` rows when the new secret goes in,
-so the next token request mints a new key, then check that rowboat accepts tokens signed with it
-(it fetches the key from `/api/auth/jwks`):
+key", so no client can get a data-plane token. Restart the service on the new secret first, then
+delete the `jwks` rows, so the next token request mints a new key under the new secret. Deleting
+before the restart lets the old process mint a key encrypted under the old secret.
+`/api/auth/token` returns 500 between the restart and the delete. Rotate test first. On apps,
+`sqlite3` is `/usr/bin/sqlite3`; run it as the `checklist` user:
 
 ```bash
-sudo -u checklist sqlite3 /var/lib/checklist-api-data/checklist-api/data/auth.db "DELETE FROM jwks;"
+# test
+sudo -u checklist /usr/bin/sqlite3 /var/lib/checklist-api-test-data/checklist-api-test/data/auth.db "DELETE FROM jwks;"
+# prod
+sudo -u checklist /usr/bin/sqlite3 /var/lib/checklist-api-data/checklist-api/data/auth.db "DELETE FROM jwks;"
 ```
+
+Then check that rowboat accepts tokens signed with the new key (it fetches the key from
+`/api/auth/jwks`).
 
 ### Rotation Steps
 
@@ -103,7 +111,9 @@ npm run rotate -- better-auth --dry-run
 # 2. Run actual rotation (generates new secret, re-encrypts all users)
 npm run rotate better-auth
 
-# 3. Redeploy, then delete the jwks rows on the host (see above)
+# 3. Redeploy test, which restarts it on the new secret, then delete its jwks rows (see above).
+#    Repeat for prod once test works.
+./deploy-full.sh test
 ./deploy-full.sh prod
 
 # 4. Test OAuth login, then that lists sync

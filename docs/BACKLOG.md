@@ -80,8 +80,19 @@ is required first — is nutrition in scope for CheckList?**
   (better-auth secret, OAuth client secrets) should be treated as exposed to the other service
   users and replaced. better-auth encrypts the JWT plugin's private signing key in
   the `jwks` table with `BETTER_AUTH_SECRET`, so a new secret alone makes `/api/auth/token` fail
-  with "Failed to decrypt private key", which stops sync. Delete the `jwks` rows in the same step
-  so a new key is minted, and check that rowboat fetches the new key from the JWKS URL.
+  with "Failed to decrypt private key", which stops sync. `docs/KEY_ROTATION.md` has the order:
+  restart on the new secret, then delete the `jwks` rows, test before prod.
+
+- **The mobile apps cannot use email sign-in.** `capacitor.config.ts` sets `server.url` to
+  `https://checklist.rkroll.com`, the marketing site. That origin is in neither better-auth's
+  `trustedOrigins` nor the backend's CORS allow-list (`backend/src/index.ts`), so email sign-in
+  from the apps is already refused. Point `server.url` at the app origin, or add the origin to
+  both lists.
+
+- **Unit test for anonymous account-init.** `42ded01` made account-init in `src/lib/rowboat.tsx`
+  await `db.ready()` before reading the store; only the e2e Subscription Limits tests cover it.
+  Add a unit test where an anonymous identity's provisioning writes the `user_settings` row on a
+  store whose `table()` throws until `ready()` resolves.
 
 - **Billing routes are not mounted.** `backend/src/billing/routes.ts` (tiers, checkout, webhook)
   exists but `backend/src/index.ts` never wires it, so the deploy smoke test no longer checks

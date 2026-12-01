@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // rowboat's file:-linked auth package would otherwise resolve its own better-auth copy, not
+  // the version this backend ships.
+  resolve: { dedupe: ['better-auth'] },
   test: {
     include: ['test/**/*.test.ts', 'src/__tests__/**/*.test.ts'],
     globals: true,
