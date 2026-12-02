@@ -8,6 +8,13 @@
 # setup. The work here: source secrets, expose ORG_HOOKS, check the file:
 # sibling (rowboat, the @jbroll/* packages), and write a backend env.
 
+# The host's system npm is older than package.json's engines, so the CI user keeps npm 12 in ~/.local.
+export PATH="$HOME/.local/bin:$PATH"
+case "$(npm -v)" in
+  12.*) ;;
+  *) npm install -g --prefix "$HOME/.local" npm@12; hash -r ;;
+esac
+
 # ── Env: secrets and service endpoints ────────────────────────────────────────
 SECRETS="$HOME/.config/checklist/secrets.env"
 SERVICES="$HOME/.config/checklist/services.env"
