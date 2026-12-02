@@ -3,8 +3,8 @@
  * IMAP), and login for Playwright E2E invite tests.
  *
  * UI flow (src/components/AuthGate.tsx, SignInDialog.tsx, EmailAuthDialog.tsx):
- * the "Sign In" button opens SignInDialog (Google/Apple/Continue with Email);
- * "Continue with Email" opens EmailAuthDialog (signin mode) which links to
+ * the "Sign In" button opens SignInDialog (Google/Apple/Sign in with password);
+ * "Sign in with password" opens EmailAuthDialog (signin mode) which links to
  * "Create account". After a successful sign-in the dialog reloads the page.
  */
 import type { Page } from '@playwright/test';
@@ -54,8 +54,8 @@ async function openEmailAuthDialog(page: Page): Promise<void> {
     .getByRole('button', { name: /sign in/i })
     .first()
     .click({ timeout: 15000 });
-  await page.getByRole('button', { name: /continue with email/i }).click({ timeout: 10000 });
-  await page.getByRole('heading', { name: /sign in with email/i }).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Sign in with password' }).click({ timeout: 10000 });
+  await page.getByRole('heading', { name: 'Sign In with Password' }).waitFor({ timeout: 10000 });
 }
 
 export async function signUpTestUser(

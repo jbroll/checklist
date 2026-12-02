@@ -7,6 +7,7 @@ import nodemailer from 'nodemailer';
 import {
   createIdentity,
   type Identity,
+  type BuildAuthOptions,
   type EmailAuthConfig,
   type OAuthProviderConfig,
   type SendEmail,
@@ -49,6 +50,8 @@ export interface ServerConfig {
   /** The standing principal that performs invite grants when the inviter is offline. */
   rowboatAgentId: string;
   emailAuth: EmailAuthConfig;
+  /** Set by EMAIL_SIGNIN_ISSUER: signs in through auth.rkroll.com by emailed link. */
+  emailSignIn?: BuildAuthOptions['emailSignIn'];
   smtp?: SmtpConfig;
   /**
    * CHECKLIST_TEST_AUTH only: mark each new signup's email verified. rowboat counts an email as
@@ -158,6 +161,7 @@ export async function createServer(config: ServerConfig): Promise<RowboatServer>
     provisionRootGroup: false,
     providers: config.providers,
     emailAuth: config.emailAuth,
+    emailSignIn: config.emailSignIn,
     sendEmail,
     // Gated on SMTP exactly like sendEmail itself — an unconfigured mail transport must not
     // silently disable the verification requirement (that would be a fallback); it simply means
@@ -317,6 +321,13 @@ export function configFromEnv(): ServerConfig {
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },
+    emailSignIn: process.env.EMAIL_SIGNIN_ISSUER
+      ? {
+          issuer: process.env.EMAIL_SIGNIN_ISSUER,
+          clientName: 'Checklist',
+          isAllowed: () => true,
+        }
+      : undefined,
     verifySignups: isTestAuth,
   };
 }

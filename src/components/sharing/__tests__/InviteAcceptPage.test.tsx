@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mockValidateInvite = vi.fn();
 const mockAcceptInvite = vi.fn();
 const mockSignInSocial = vi.fn();
+const mockSignInWithEmailLink = vi.fn();
+
+vi.mock('@jbroll/rowboat-auth-betterauth-react', () => ({
+  emailSignInAvailable: () => Promise.resolve(true),
+  signInWithEmailLink: (...args: unknown[]) => mockSignInWithEmailLink(...args),
+}));
 let mockAuthor: string | null = 'user-1';
 let mockSessionPending = false;
 
@@ -90,6 +96,13 @@ describe('InviteAcceptPage', () => {
       callbackURL: 'http://localhost',
     });
     expect(takeStashedInviteToken()).toEqual({ available: true, token: TOKEN });
+  });
+
+  it('offers Sign in with email, returning to the invite flow', async () => {
+    mockAuthor = null;
+    render(<InviteAcceptPage token={TOKEN} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with email' }));
+    expect(mockSignInWithEmailLink).toHaveBeenCalledWith('http://localhost', undefined);
   });
 
   it.each([

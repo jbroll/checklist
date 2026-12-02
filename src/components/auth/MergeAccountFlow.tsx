@@ -1,5 +1,6 @@
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { EmailLinkButton } from '@/components/auth/EmailLinkButton';
 import {
   clearMergeState,
   finalizeMerge,
@@ -156,7 +157,11 @@ export default function MergeAccountFlow() {
     try {
       const result = await betterAuthClient.signIn.email({ email, password, callbackURL });
       if (result?.error) {
-        setErrorMessage(result.error.message || 'Invalid email or password');
+        setErrorMessage(
+          result.error.code === 'EMAIL_NOT_VERIFIED'
+            ? 'Check your email to verify your address'
+            : result.error.message || 'Invalid email or password',
+        );
         return;
       }
       // Email+password sign-in returns JSON and does NOT follow callbackURL the
@@ -232,6 +237,10 @@ export default function MergeAccountFlow() {
               >
                 Continue with Apple
               </button>
+              <EmailLinkButton
+                callbackURL={`${window.location.origin}/?merge=${mergeNonce}`}
+                className="w-full justify-center gap-2 border-border-default text-sm font-medium text-text-primary hover:bg-surface-secondary"
+              />
             </div>
             <form onSubmit={handleEmailSignIn} className="mt-6 flex flex-col gap-3 text-left">
               <input
@@ -257,7 +266,7 @@ export default function MergeAccountFlow() {
                 data-testid="merge-login-submit"
                 className="w-full rounded-lg bg-accent-primary px-6 py-2 text-sm font-medium text-white hover:bg-accent-primary/90"
               >
-                Sign in with email
+                Sign in with password
               </button>
             </form>
             {errorMessage && <p className="mt-3 text-sm text-red-500">{errorMessage}</p>}

@@ -72,6 +72,7 @@ Add redirect URIs:
 ```env
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
+EMAIL_SIGNIN_ISSUER=https://auth.rkroll.com
 APPLE_CLIENT_ID=your_apple_client_id
 APPLE_CLIENT_SECRET=your_apple_client_secret
 VITE_API_URL=http://localhost:3001

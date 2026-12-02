@@ -7,6 +7,7 @@ import {
 } from '@jbroll/rowboat-sharing-react';
 import { Apple, Check, Loader2, Share2, XCircle } from 'lucide-react';
 import { useEffect } from 'react';
+import { EmailLinkButton } from '@/components/auth/EmailLinkButton';
 import { Button } from '@/components/ui/button';
 import { signIn, signOut, useAuthor, useSession } from '@/rowboat';
 import { logSharingError, withErrorCode } from './sharingErrorText';
@@ -194,6 +195,8 @@ function NotAuthenticatedState({ token }: { token: string }) {
           <Apple className="h-5 w-5" />
           Continue with Apple
         </Button>
+
+        <EmailLinkButton callbackURL={oauthCallbackURL(token)} />
 
         <Button
           variant="ghost"

@@ -13,6 +13,7 @@ This guide covers deploying CheckList to production.
    - Update `backend/.env.production` with:
      - `BETTER_AUTH_SECRET` (generate with: `openssl rand -base64 32`)
      - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+     - `EMAIL_SIGNIN_ISSUER=https://auth.rkroll.com` (turns on "Sign in with email")
      - `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
      - Optional: Apple OAuth credentials
    - Frontend `.env.production` is already configured
@@ -100,6 +101,7 @@ sudo nano /var/lib/checklist-api.env
 # Add contents from backend/.env.production with real values:
 # - BETTER_AUTH_SECRET
 # - GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+# - EMAIL_SIGNIN_ISSUER=https://auth.rkroll.com
 # - STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
 # BIND_HOST defaults to 127.0.0.1, since Apache is the only client; leave it unset.
 

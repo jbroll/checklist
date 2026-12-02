@@ -39,8 +39,8 @@ async function openEmailSignUpForm(page: Page): Promise<void> {
     .getByRole('button', { name: /sign in/i })
     .first()
     .click({ timeout: 15000 });
-  await page.getByRole('button', { name: /continue with email/i }).click({ timeout: 10000 });
-  await page.getByRole('heading', { name: /sign in with email/i }).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Sign in with password' }).click({ timeout: 10000 });
+  await page.getByRole('heading', { name: 'Sign In with Password' }).waitFor({ timeout: 10000 });
   await page.getByRole('button', { name: /create account/i }).click();
   await page.getByRole('heading', { name: /create account/i }).waitFor({ timeout: 5000 });
 }
@@ -83,8 +83,8 @@ export async function openEmailSignInForm(page: Page): Promise<void> {
     .getByRole('button', { name: /sign in/i })
     .first()
     .click({ timeout: 15000 });
-  await page.getByRole('button', { name: /continue with email/i }).click({ timeout: 10000 });
-  await page.getByRole('heading', { name: /sign in with email/i }).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Sign in with password' }).click({ timeout: 10000 });
+  await page.getByRole('heading', { name: 'Sign In with Password' }).waitFor({ timeout: 10000 });
 }
 
 /**

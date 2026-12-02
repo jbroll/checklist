@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmailAuthDialog } from './EmailAuthDialog';
+import { EmailLinkButton } from './EmailLinkButton';
 
 interface SignInDialogProps {
   open: boolean;
@@ -96,8 +97,10 @@ export function SignInDialog({
               className="w-full justify-start gap-3 py-6 text-base"
             >
               <Mail className="h-5 w-5" />
-              Continue with Email
+              Sign in with password
             </Button>
+
+            <EmailLinkButton callbackURL={window.location.origin} />
           </div>
         </DialogContent>
       </Dialog>

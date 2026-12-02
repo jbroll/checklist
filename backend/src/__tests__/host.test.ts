@@ -94,6 +94,48 @@ describe('listen address', () => {
   });
 });
 
+describe('email sign-in', () => {
+  function envWithIssuer(issuer: string | undefined) {
+    vi.stubEnv('EMAIL_SIGNIN_ISSUER', issuer);
+    vi.stubEnv('ROWBOAT_DATABASE_ID', DATABASE_ID);
+    vi.stubEnv('ROWBOAT_URL', 'http://rowboat.test');
+  }
+
+  it('configures emailSignIn for Checklist, allowing every address, when the issuer is set', async () => {
+    envWithIssuer('https://auth.rkroll.com');
+    try {
+      const cfg = configFromEnv().emailSignIn;
+      expect(cfg).toMatchObject({ issuer: 'https://auth.rkroll.com', clientName: 'Checklist' });
+      expect(await cfg?.isAllowed('anyone@example.com')).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('leaves emailSignIn unset without the issuer', () => {
+    envWithIssuer(undefined);
+    try {
+      expect(configFromEnv().emailSignIn).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('serves the client metadata document only when configured', async () => {
+    server = await createServer({
+      ...testConfig(),
+      emailSignIn: {
+        issuer: 'https://auth.rkroll.com',
+        clientName: 'Checklist',
+        isAllowed: () => true,
+      },
+    });
+    const res = await request(server.app).get('/.well-known/oauth-client.json');
+    expect(res.status).toBe(200);
+    expect(res.body.client_name).toBe('Checklist');
+  });
+});
+
 describe('health', () => {
   it('reports ok for the deploy health check', async () => {
     server = await createServer(testConfig());

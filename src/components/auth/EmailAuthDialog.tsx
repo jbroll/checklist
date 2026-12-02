@@ -66,7 +66,10 @@ export function EmailAuthDialog({ open, onOpenChange }: EmailAuthDialogProps) {
 
       if (result.error) {
         // Check for "verify", "verified", "verification" etc.
-        if (result.error.message?.toLowerCase().includes('verif')) {
+        if (result.error.code === 'EMAIL_NOT_VERIFIED') {
+          setError('Check your email to verify your address');
+          setShowResendVerification(true);
+        } else if (result.error.message?.toLowerCase().includes('verif')) {
           setError('Please verify your email first.');
           setShowResendVerification(true);
         } else {
@@ -245,7 +248,7 @@ export function EmailAuthDialog({ open, onOpenChange }: EmailAuthDialogProps) {
   const renderSignIn = () => (
     <>
       <DialogHeader>
-        <DialogTitle>Sign In with Email</DialogTitle>
+        <DialogTitle>Sign In with Password</DialogTitle>
         <DialogDescription>Enter your email and password</DialogDescription>
       </DialogHeader>
 

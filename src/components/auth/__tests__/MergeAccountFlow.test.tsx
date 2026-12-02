@@ -16,8 +16,14 @@ let mockAuthor: string | null = 'user-target';
 let mockSessionPending = false;
 
 vi.mock('@/lib/account-merge', () => helpers);
+const signInEmail = vi.hoisted(() => vi.fn());
+const signInWithEmailLink = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth-client', () => ({
-  betterAuthClient: { signOut: vi.fn(), signIn: { social: vi.fn(), email: vi.fn() } },
+  betterAuthClient: { signOut: vi.fn(), signIn: { social: vi.fn(), email: signInEmail } },
+}));
+vi.mock('@jbroll/rowboat-auth-betterauth-react', () => ({
+  emailSignInAvailable: () => Promise.resolve(true),
+  signInWithEmailLink,
 }));
 vi.mock('@/rowboat', () => ({
   useAuthor: () => mockAuthor,
@@ -120,5 +126,34 @@ describe('MergeAccountFlow confirm gate', () => {
     expect(helpers.mergeInfo).not.toHaveBeenCalled();
     expect(helpers.finalizeMerge).not.toHaveBeenCalled();
     expect(helpers.prepareMerge).not.toHaveBeenCalled();
+  });
+
+  describe('login screen', () => {
+    async function showLogin() {
+      window.history.replaceState({}, '', '/?merge=n3');
+      helpers.loadMergeState.mockReturnValue({ nonce: 'n3', phase: 'awaiting-source' });
+      render(<MergeAccountFlow />);
+      await screen.findByText(/sign back into your main account/i);
+    }
+
+    it('signs in by email link back into the merge', async () => {
+      await showLogin();
+      await userEvent.click(await screen.findByRole('button', { name: 'Sign in with email' }));
+      expect(signInWithEmailLink).toHaveBeenCalledWith(
+        `${window.location.origin}/?merge=n3`,
+        undefined,
+      );
+    });
+
+    it('asks to check email when the password sign-in is not verified', async () => {
+      await showLogin();
+      signInEmail.mockResolvedValue({ error: { code: 'EMAIL_NOT_VERIFIED', message: 'x' } });
+      await userEvent.type(screen.getByTestId('merge-login-email'), 'a@b.co');
+      await userEvent.type(screen.getByTestId('merge-login-password'), 'secret123');
+      await userEvent.keyboard('{Enter}');
+      expect(
+        await screen.findByText('Check your email to verify your address'),
+      ).toBeInTheDocument();
+    });
   });
 });
