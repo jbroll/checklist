@@ -58,21 +58,10 @@ is required first — is nutrition in scope for CheckList?**
 
 ## Engineering
 
-- **Prod checklist-app still runs the Jazz-era backend** on `0.0.0.0:3001`, with no rowboat tenant
-  (`deploy.conf` still carries `REPLACE_WITH_PROD_DATABASE_ID`). Before installing the rowboat-era
-  backend there:
-  - back up existing Jazz users and their data, and migrate them to rowboat: a laptop-run export
-    (prod `auth.db` copy + each account's Jazz data → a JSON backup) and import (backup → fresh auth
-    DB + tenant rows), rehearsed first on checklist-test. The export is `migration/jazz-export/`
-    and the import is `backend/scripts/import-jazz-backup.ts` (steps `auth-db` and `lists`); the
-    import has run against a local fixture backup, the export is covered by unit tests against
-    in-memory Jazz sync, and neither has run on checklist-test yet
-  - run `npm run provision:prod`
-  - replace `REPLACE_WITH_PROD_DATABASE_ID` in `deploy.conf`
-  - set `ROWBOAT_DATABASE_ID` in `backend/secrets.env`, and leave `BIND_HOST` unset so the
-    backend binds `127.0.0.1`
-  - start the backend on a fresh auth DB — a Jazz-era DB fails with
-    `no such column: target_group_id`
+- **Remove the Jazz migration tooling** once prod has run on rowboat without a rollback:
+  `migration/jazz-export/`, `backend/scripts/import-jazz-backup.ts`, `backend/scripts/jazz-import/`,
+  the `@jbroll/rowboat-cli` devDependency and the `import-jazz` script (see
+  `migration/jazz-export/README.md`, Removal). Prod was migrated on 2026-12-03.
 
 - **Rotate the prod backend secrets.** From the 2026-07-06 deploy until 2026-11-30,
   `/var/lib/checklist-api/secrets.env` held a copy of `/var/lib/checklist-api.env` at mode 644 in a

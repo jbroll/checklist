@@ -78,14 +78,11 @@ the main checkout, not a worktree. If the state file for your target is missing,
 rowboat.rkroll.com. No schema change means provisioning is a no-op refresh, but the state
 file must still exist: the build bakes the tenant database ID from it into the bundle.
 
-### Production warning
+### Production tenant
 
-`checklist-app.rkroll.com` still runs the Jazz-era backend. Before the first rowboat-era
-prod deploy, the Jazz users and their data must be backed up and migrated (one-time
-export/import, rehearsed on checklist-test first) — see the Engineering section of
-`docs/BACKLOG.md`. Installing the rowboat backend over it without that migration orphans
-existing users' lists. `deploy.conf` still carries the `REPLACE_WITH_PROD_DATABASE_ID`
-placeholder until `provision:prod` has run.
+`checklist-app.rkroll.com` moved from Jazz to rowboat database `db_BFM-n1Y9M4Sl` on
+2026-12-03. `rowboat-tenant.prod.json` holds its management key and stays on the laptop. The
+Jazz-era auth DB is kept on the box as `auth.db.jazz-20261203`.
 
 ### Post-Deployment: Create Backend Secrets File
 
