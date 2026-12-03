@@ -63,25 +63,18 @@ is required first — is nutrition in scope for CheckList?**
   the `@jbroll/rowboat-cli` devDependency and the `import-jazz` script (see
   `migration/jazz-export/README.md`, Removal). Prod was migrated on 2026-12-03.
 
-- **Rotate the prod backend secrets.** From the 2026-07-06 deploy until 2026-11-30,
-  `/var/lib/checklist-api/secrets.env` held a copy of `/var/lib/checklist-api.env` at mode 644 in a
-  755 directory, readable by every user on apps. The copy has been deleted, but every secret in it
-  (better-auth secret, OAuth client secrets) should be treated as exposed to the other service
-  users and replaced. better-auth encrypts the JWT plugin's private signing key in
-  the `jwks` table with `BETTER_AUTH_SECRET`, so a new secret alone makes `/api/auth/token` fail
-  with "Failed to decrypt private key", which stops sync. `docs/KEY_ROTATION.md` has the order:
-  restart on the new secret, then delete the `jwks` rows, test before prod.
-
-- **The mobile apps cannot use email sign-in.** `capacitor.config.ts` sets `server.url` to
+- **C1 The mobile apps cannot use email sign-in.** `capacitor.config.ts` sets `server.url` to
   `https://checklist.rkroll.com`, the marketing site. That origin is in neither better-auth's
   `trustedOrigins` nor the backend's CORS allow-list (`backend/src/index.ts`), so email sign-in
   from the apps is already refused. Point `server.url` at the app origin, or add the origin to
-  both lists.
+  both lists. Accepted by: `capacitor.config.ts` defaults to `https://checklist-app.rkroll.com`,
+  an origin both lists hold, and `npm run build` passes.
 
-- **Unit test for anonymous account-init.** `42ded01` made account-init in `src/lib/rowboat.tsx`
+- **C2 Unit test for anonymous account-init.** `42ded01` made account-init in `src/lib/rowboat.tsx`
   await `db.ready()` before reading the store; only the e2e Subscription Limits tests cover it.
   Add a unit test where an anonymous identity's provisioning writes the `user_settings` row on a
-  store whose `table()` throws until `ready()` resolves.
+  store whose `table()` throws until `ready()` resolves. Accepted by: the new test passes, and
+  fails when the `await db.ready()` in account-init is removed.
 
 - **Billing routes are not mounted.** `backend/src/billing/routes.ts` (tiers, checkout, webhook)
   exists but `backend/src/index.ts` never wires it, so the deploy smoke test no longer checks
