@@ -23,7 +23,7 @@ App identity: bundle id `com.kjekit.app` (`capacitor.config.ts`, `android/app/bu
 
 ## Shared prerequisites
 
-- Prod backend live at the URL the mobile build talks to (`capacitor.config.ts` `server.url`, default `https://checklist.rkroll.com`, overridable via `CAPACITOR_SERVER_URL`).
+- Prod backend live at the URL the mobile build talks to (`capacitor.config.ts` `server.url`, default `https://checklist-app.rkroll.com`, overridable via `CAPACITOR_SERVER_URL`).
 - Production OAuth redirect URIs registered (Google console, Apple return URLs) for the prod domain.
 - Privacy policy hosted at a public URL and referenced in both listings.
 - Listing copy: `short-description.md` and `full-description.md` are the source of truth; verify the feature list matches the shipped build before submitting.
