@@ -63,19 +63,6 @@ is required first — is nutrition in scope for CheckList?**
   the `@jbroll/rowboat-cli` devDependency and the `import-jazz` script (see
   `migration/jazz-export/README.md`, Removal). Prod was migrated on 2026-12-03.
 
-- **C1 The mobile apps cannot use email sign-in.** `capacitor.config.ts` sets `server.url` to
-  `https://checklist.rkroll.com`, the marketing site. That origin is in neither better-auth's
-  `trustedOrigins` nor the backend's CORS allow-list (`backend/src/index.ts`), so email sign-in
-  from the apps is already refused. Point `server.url` at the app origin, or add the origin to
-  both lists. Accepted by: `capacitor.config.ts` defaults to `https://checklist-app.rkroll.com`,
-  an origin both lists hold, and `npm run build` passes.
-
-- **C2 Unit test for anonymous account-init.** `42ded01` made account-init in `src/lib/rowboat.tsx`
-  await `db.ready()` before reading the store; only the e2e Subscription Limits tests cover it.
-  Add a unit test where an anonymous identity's provisioning writes the `user_settings` row on a
-  store whose `table()` throws until `ready()` resolves. Accepted by: the new test passes, and
-  fails when the `await db.ready()` in account-init is removed.
-
 - **Billing routes are not mounted.** `backend/src/billing/routes.ts` (tiers, checkout, webhook)
   exists but `backend/src/index.ts` never wires it, so the deploy smoke test no longer checks
   `/api/billing/tiers`. Mount it and restore that check when billing ships.
