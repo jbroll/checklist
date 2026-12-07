@@ -8,9 +8,8 @@ CheckList - Shared Checklists. Built on **rowboat** (a self-hosted, sync-native 
 BetterAuth.
 
 > CheckList's data/sync layer is **rowboat** — a self-hosted, relational, offline-first sync store.
-> The rowboat provider lives in
-> `src/lib/rowboat.tsx`; the narrow waist the app imports auth + graph hooks from is `src/rowboat/`
-> (`@/rowboat`). Subscription tier policy is CheckList's own, in `shared/billing.ts`.
+> The rowboat provider (built with rowboat's `createSyncedRowboat`) and the narrow waist the app
+> imports auth + graph hooks from both live in `src/rowboat/` (`@/rowboat`). Subscription tier policy is CheckList's own, in `shared/billing.ts`.
 
 **Key Features**:
 - Hierarchical template organization
@@ -76,10 +75,9 @@ checklist/
 │   ├── lib/
 │   │   ├── auth-client.ts # BetterAuth client
 │   │   ├── account-merge.ts # rowboat account-merge fetch client
-│   │   ├── rowboat.tsx       # rowboat provider + sync loop + anon-claim wiring
 │   │   ├── brand.ts       # White-label branding config
 │   │   └── utils.ts       # Helper functions
-│   ├── rowboat/              # narrow waist: re-exports the rowboat provider + auth hooks
+│   ├── rowboat/              # narrow waist: provider (createSyncedRowboat), provision, auth hooks
 │   ├── components/
 │   │   ├── AuthGate.tsx   # Auth wrapper component
 │   │   ├── tree/          # Tree view (folders and items)
@@ -163,7 +161,9 @@ BetterAuth is wired as rowboat's identity provider (`@jbroll/rowboat-auth-better
 
 **Files**:
 - `src/lib/auth-client.ts` - BetterAuth client
-- `src/lib/rowboat.tsx` - the rowboat provider (`RowboatBridge`), sync loop, and account-init provisioning
+- `src/rowboat/provider.tsx` - the rowboat provider, built with `createSyncedRowboat` (store, sync
+  loop, token, anonymous claim)
+- `src/rowboat/provision.ts` - account-init: the settings row and the Quick Errands seed
 
 ## Environment Variables
 

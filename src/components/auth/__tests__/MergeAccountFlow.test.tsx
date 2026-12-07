@@ -105,6 +105,21 @@ describe('MergeAccountFlow confirm gate', () => {
     expect(await screen.findByText(/sign back into your main account/i)).toBeInTheDocument();
   });
 
+  it.each([
+    ['awaiting-source', /sign in as the other account/i],
+    ['awaiting-target', /sign back into your main account/i],
+  ])('signed out at phase %s (the reload after sign-out), shows that sign-in prompt', async (phase, heading) => {
+    window.history.replaceState({}, '', '/?merge=start');
+    helpers.loadMergeState.mockReturnValue({ nonce: 'n6', phase });
+    mockAuthor = null;
+
+    render(<MergeAccountFlow />);
+
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(helpers.prepareMerge).not.toHaveBeenCalled();
+    expect(helpers.mergeInfo).not.toHaveBeenCalled();
+  });
+
   it('shows the error screen when a step throws', async () => {
     window.history.replaceState({}, '', '/?merge=n4');
     helpers.loadMergeState.mockReturnValue({ nonce: 'n4', phase: 'awaiting-target' });

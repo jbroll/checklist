@@ -1,7 +1,7 @@
 /**
  * rowboat test harness — in-memory graph + a `@/rowboat` stand-in for component tests.
  *
- * The real `@/rowboat` (`src/lib/rowboat.tsx`) reads its graph from a React context that
+ * The real `@/rowboat` (`src/rowboat/provider.tsx`) reads its graph from a React context that
  * `RowboatProvider` populates by wiring a live IndexedDB-backed `RowboatDb` and a
  * `syncWithServer` interval — none of which exist (or should run) under jsdom. Rather than
  * fake that whole stack, component tests that need the graph do:

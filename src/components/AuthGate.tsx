@@ -109,6 +109,12 @@ export function AuthGate() {
         throw new Error(error.error || 'Failed to delete account');
       }
 
+      // Before the sign-out, which reloads the page.
+      await showAlert({
+        title: 'Account Deleted',
+        message: 'Your account has been permanently deleted.',
+      });
+
       localStorage.setItem('user-signed-out', 'true');
       setUserSignedOut(true);
 
@@ -117,11 +123,6 @@ export function AuthGate() {
       } catch {
         // Silently ignore sign-out errors — the account is already deleted server-side.
       }
-
-      await showAlert({
-        title: 'Account Deleted',
-        message: 'Your account has been permanently deleted.',
-      });
     } catch (error) {
       await showAlert({
         title: 'Error',

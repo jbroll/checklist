@@ -14,7 +14,7 @@ import { InAppBrowserWarning } from './components/sharing/InAppBrowserWarning';
 import { LoadingScreen } from './components/ui/loading';
 import { brand } from './lib/brand';
 import { DialogProvider } from './lib/dialog-context';
-import { RowboatProvider } from './lib/rowboat';
+import { RowboatProvider } from './rowboat';
 import { detectInAppBrowser } from './utils/inAppBrowserDetection';
 
 /**

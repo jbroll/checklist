@@ -60,11 +60,14 @@ export default function MergeAccountFlow() {
         return;
       }
 
-      // Both phases act on the just-signed-in identity. Until the session has settled
-      // to an authenticated account, leave flowState untouched — we may be showing the
-      // 'awaiting-*-login' prompt that a sign-in handler just set, which must not be
-      // clobbered, or the user can never sign in as the other account.
-      if (!isAuthenticated) return;
+      // Signing out reloads the page, so the sign-in prompt comes from the saved phase.
+      if (!isAuthenticated) {
+        setMergeNonce(state.nonce);
+        setFlowState(
+          state.phase === 'awaiting-source' ? 'awaiting-source-login' : 'awaiting-target-login',
+        );
+        return;
+      }
 
       // One-shot per (phase, nonce, authenticated user): run exactly once the real
       // signed-in session has settled.

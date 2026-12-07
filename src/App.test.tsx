@@ -19,7 +19,7 @@ vi.mock('./components/AuthGate', () => ({
 }));
 
 // Mock the rowboat provider
-vi.mock('./lib/rowboat', () => ({
+vi.mock('./rowboat', () => ({
   RowboatProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 

@@ -296,7 +296,7 @@ Category 2`;
 test.describe('Subscription Limits', () => {
   // List-limit enforcement is wired (AppContainer's handleAddFolder/handleAddTemplateClick call
   // subscriptionService.canCreateList/isAtListLimit and open the Upgrade dialog on the limit), and
-  // the `user_settings` singleton is now provisioned at account-init (rowboat.tsx RowboatBridge →
+  // the `user_settings` singleton is now provisioned at account-init (src/rowboat/provision.ts →
   // subscriptionService.ensureUserSettings), so /billing/success's syncSubscriptionFromBackend has
   // a row to update — the free tier flows through and the upgrade dialog shows real tier info.
   test('should show upgrade dialog when list limit is reached', async ({ page }) => {

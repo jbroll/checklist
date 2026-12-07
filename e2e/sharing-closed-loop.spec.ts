@@ -27,7 +27,7 @@ async function freshPage(browser: Browser) {
 
 test('an invited user accepts and sees the shared folder', async ({ browser }) => {
   // A stays signed in through B's acceptance. The folder ROW rides the 5s background sync loop
-  // (SYNC_INTERVAL_MS in src/lib/rowboat.tsx) — only the group mint is synchronous — so tearing A's
+  // (createSyncedRowboat's default intervalMs) — only the group mint is synchronous — so tearing A's
   // context down the instant the invite is generated can close the tab before the row is ever
   // pushed, leaving B with read scope on an empty group. Keeping A online (as a real sharer would
   // be) lets that loop flush the row while B's poll below waits. Both contexts close in the finally.

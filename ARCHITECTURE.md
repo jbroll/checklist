@@ -4,9 +4,8 @@ A collaborative, offline-first list application built on **rowboat** (a self-hos
 sync-native relational store), **BetterAuth**, and **Stripe**.
 
 > **Note:** CheckList's data/sync layer is **rowboat** — a relational, offline-first sync store.
-> The rowboat provider lives in `src/lib/rowboat.tsx`
-> and its narrow waist (the `@/rowboat` re-export the app imports auth + graph hooks from) in
-> `src/rowboat/`.
+> The rowboat provider and its narrow waist (the `@/rowboat` module the app imports auth + graph
+> hooks from) live in `src/rowboat/`.
 
 ## Core Architecture
 
@@ -81,8 +80,18 @@ Rowboat is offline-first: all reads/writes hit the local store (IndexedDB in the
 in the background over `/api/sync` (push/pull). Conflict resolution is **per-column / per-json-path
 last-write-wins keyed on an HLC stamp**, so concurrent edits converge deterministically. A short
 epoch handshake reconciles a fresh client with the server generation. Cross-tab updates propagate
-via `BroadcastChannel`. `src/lib/rowboat.tsx` hosts the rowboat provider (`RowboatBridge`), the sync
-loop, and account-init provisioning.
+via `BroadcastChannel`.
+
+`src/rowboat/provider.tsx` builds the provider with rowboat's `createSyncedRowboat`
+(`@jbroll/rowboat-auth-betterauth-react`, "Synced provider" in its README). The factory owns the
+per-identity IndexedDB store, the anonymous store's Web Lock, the anonymous claim, a sync round
+every 5 s while signed in, the Bearer token minted at `/api/auth/token`, and the group mint.
+CheckList passes it the schema, the sync base, the schema lock's version as `appVersion`, and
+`provision` (`src/rowboat/provision.ts`), which does the account-init work described under
+Adopt below. The factory remembers the last signed-in author under `checklist-last-author`, so a
+start with no network opens that account's store. Any change from a signed-in account to another
+account or to signed out reloads the page, so nothing of the old account stays in memory; flows
+that sign out mid-way, such as account merge, resume from state saved in `localStorage`.
 
 ## Backend (`backend/src/`)
 
@@ -131,9 +140,9 @@ anonymous folder's local group is replaced by a newly minted server group (`mint
 folders in the root group could not be shared: the sharing server refuses invites to a root group,
 which holds every private row.
 
-The anonymous store opens only under a shared Web Lock named after it (`src/lib/anonStoreHold.ts`):
-`RowboatBridge` renders nothing until the lock is granted and gives it back with its debounced
-`db.close()`. A claim takes that lock exclusively, so no tab writes the anonymous store while the
+The anonymous store opens only under a shared Web Lock named after it. The provider renders nothing
+until the lock is granted and the store is ready, and gives the lock back after closing the store
+on unmount. A claim takes that lock exclusively, so no tab writes the anonymous store while the
 claim copies and deletes it. In the signing-in tab the bridge remounts to the account store and
 releases the lock; a claim queued behind another tab's claim waits it out. Another tab still open
 on the anonymous store blocks the claim: past rowboat's bound `useAnonClaim` reports
@@ -148,7 +157,8 @@ higher target overrides.
 Adopt
 converges **identity-keyed singletons** (a row whose `id` equals its scope key — `user_settings`) to
 the one canonical `id = user.id` row instead of duplicating it (D2). Account-init provisioning
-(`RowboatBridge`, gated until the auth session and the claim have settled) then: provisions the
+(`provision`, run once the auth session and the claim have settled, and for a signed-in user
+after the first sync round that pulled) then: provisions the
 `user_settings` singleton, seeds the default "Quick Errands" list for genuinely-new
 authenticated users (anonymous stores are never seeded — they are transient and claimed on
 sign-in, which duplicated the seed on every new-device login), auto-archives sessions past the tier's retention window, and re-asserts the subscription tier
