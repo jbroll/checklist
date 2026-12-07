@@ -32,6 +32,10 @@ export ROWBOAT_ALLOW_LOOPBACK_JWKS=1
 
 env_file="$here/.env.tenant.local"
 rm -f "$env_file"
+# The tenant state names a subscriber that only exists inside this root; without it the stored key 401s.
+if [[ ! -d "$ROWBOAT_ROOT" ]]; then
+  rm -f "$here/rowboat-tenant.local.json"
+fi
 
 echo "dev-rowboat: local rowboat-server on :${ROUTER_PORT} (root=${ROWBOAT_ROOT}, auth=${ROWBOAT_AUTH_MODE}, rbac=${ROWBOAT_RBAC})"
 npx tsx "$server_main" &

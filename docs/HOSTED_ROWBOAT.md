@@ -300,16 +300,14 @@ Outputs land in a gitignored `rowboat-tenant.<env>.json` (holds the once-shown `
 into the app's env. The issuer contract: `audience = databaseId`, `jwksUrl`/`issuer` = CheckList's
 `/api/auth` — C makes BetterAuth's JWTs conform.
 
-**Deferred follow-ups (from B's final review — non-blocking; harmless until C/D point at the tenant):**
-- **Orphaned-subscriber reconciliation.** Two paths mint a *new* subscriber and orphan the old one:
-  (a) a partial fresh-bootstrap where `createSubscriber` succeeds but `createDatabase`/`setAuthIssuer`
-  then throws — the once-shown `managementKey` is never persisted (the next run bootstraps fresh);
-  (b) a re-run where only the database was lost (stale/404) or the key rotated (401). Cheapest
-  mitigation: persist `{subscriberId, managementKey}` to the state file immediately after
-  `createSubscriber`, before creating the database. Empty orphaned subscribers are harmless here.
-- **Runbook caveat.** `DEPLOY_RUNBOOK.md`'s "re-running is safe (reconcile, not re-create)" is true for
-  the normal case but a prod re-run after DB loss or key rotation bootstraps a *fresh* tenant — add a
-  one-line operator caution when the reconciliation work lands.
+Re-running never creates a second subscriber (rowboat `716e8fe6`). The state file holds the
+subscriber's key from the moment it is created, so a run that failed partway resumes with the same
+subscriber. If the database is gone (404), a re-run creates a new empty one under that subscriber
+and prints its new `databaseId`, which the app's env must then use. If the control plane rejects
+the stored key (401), the run stops without changing anything; deleting the state file then
+bootstraps a new tenant and leaves the old subscriber orphaned. `scripts/dev-rowboat.sh` deletes
+`rowboat-tenant.local.json` itself when `.rowboat-dev/` is missing, so a local reset needs no
+manual step.
 
 ### Sub-projects C+D — data-plane cutover (landed)
 
