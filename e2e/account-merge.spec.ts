@@ -7,7 +7,7 @@
  *   - A and B each have a unique folder created before the merge.
  *   - B drives /?merge=start → entry → starts merge → signs out.
  *   - A signs in, shares folders → prepares merge → signs out.
- *   - B signs back in → adopts A's folders → finalize → success screen.
+ *   - B signs back in → confirms A's email → finalize → success screen.
  *   - Assert B's tree shows BOTH folders.
  *   - Finally, sign in with A's credentials in a fresh context and assert it now
  *     lands on B's (merged) data — proving the source login repoints at the
@@ -38,7 +38,11 @@ import {
   verifyTestUserEmail,
   waitForHomeReady,
 } from './helpers/auth-helper';
-import { assertFolderVisibleWithReload, createFolder } from './helpers/invite-helper';
+import {
+  assertFolderVisibleWithReload,
+  createFolder,
+  waitForFolderPush,
+} from './helpers/invite-helper';
 import { uniqueFolderName } from './helpers/folder-name';
 
 // Fresh, unique accounts per run so the destructive merge never poisons reruns.
@@ -78,10 +82,9 @@ test.describe('Account merge closed loop', () => {
     try {
       await loginTestUser(page, A_EMAIL, PASSWORD);
       await waitForHomeReady(page);
+      const pushed = waitForFolderPush(page, FOLDER_A);
       await createFolder(page, FOLDER_A);
-      // Let FOLDER_A fully sync to the server before closing this context, so the
-      // later share step (run as A) can find and re-share it.
-      await page.waitForTimeout(4000);
+      await pushed;
     } finally {
       await ctx.close();
     }
@@ -103,11 +106,9 @@ test.describe('Account merge closed loop', () => {
         expect(await isSignedIn(page)).toBe(true);
       }).toPass({ timeout: 30000 });
       await waitForHomeReady(page);
+      const pushed = waitForFolderPush(page, FOLDER_B);
       await createFolder(page, FOLDER_B);
-      // Let FOLDER_B fully sync to the server before the merge signs B out — a
-      // CoValue created moments before signOut may not have reached the sync
-      // server, and B's post-merge cold-load would then miss it.
-      await page.waitForTimeout(4000);
+      await pushed;
 
       // --- Phase 2: Navigate to merge entry page -----------------------------
       // /?merge=start triggers MergeAccountFlow with no localStorage state → 'entry'
@@ -141,7 +142,12 @@ test.describe('Account merge closed loop', () => {
       await page.getByTestId('merge-login-password').fill(PASSWORD);
       await page.getByTestId('merge-login-submit').click();
 
-      // B signs in → flow verifies identity, adoptFolders, finalizeMerge.
+      // B signs in → flow shows A's email for confirmation; confirming finalizes.
+      await expect(page.getByRole('heading', { name: /confirm merge/i })).toBeVisible({
+        timeout: 60000,
+      });
+      await expect(page.getByText(A_EMAIL)).toBeVisible();
+      await page.getByTestId('merge-confirm').click();
       await expect(page.getByRole('heading', { name: /merge complete/i })).toBeVisible({
         timeout: 60000,
       });
@@ -162,9 +168,8 @@ test.describe('Account merge closed loop', () => {
 
   /**
    * A fresh login with A's (source) credentials now opens B's (target)
-   * account. finalizeMerge repointed A's BetterAuth user at B's accountID +
-   * encryptedCredentials, so signing in as A must land on the merged data —
-   * both FOLDER_A and FOLDER_B visible.
+   * account. finalizeMerge repointed A's login at B's account, so signing in as
+   * A must land on the merged data, with both FOLDER_A and FOLDER_B visible.
    */
   test('A signs in fresh and lands on the merged (target) data', async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
