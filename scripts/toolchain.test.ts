@@ -43,7 +43,6 @@ describe('the pinned toolchain', () => {
   it('is the same in every package with its own lockfile, and .nvmrc names its Node major', () => {
     const engines = readEngines(repoRoot);
     expect(readEngines(path.join(repoRoot, 'backend'))).toEqual(engines);
-    expect(readEngines(path.join(repoRoot, 'migration/jazz-export'))).toEqual(engines);
     const nvmrc = readFileSync(path.join(repoRoot, '.nvmrc'), 'utf8').trim();
     expect(engines.node).toMatch(/^\^\d+\.0\.0$/);
     expect(engines.npm).toMatch(/^\^\d+\.0\.0$/);

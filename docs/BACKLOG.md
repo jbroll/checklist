@@ -58,11 +58,6 @@ is required first — is nutrition in scope for CheckList?**
 
 ## Engineering
 
-- **Remove the Jazz migration tooling** once prod has run on rowboat without a rollback:
-  `migration/jazz-export/`, `backend/scripts/import-jazz-backup.ts`, `backend/scripts/jazz-import/`,
-  the `@jbroll/rowboat-cli` devDependency and the `import-jazz` script (see
-  `migration/jazz-export/README.md`, Removal). Prod was migrated on 2026-12-03.
-
 - **Billing routes are not mounted.** `backend/src/billing/routes.ts` (tiers, checkout, webhook)
   exists but `backend/src/index.ts` never wires it, so the deploy smoke test no longer checks
   `/api/billing/tiers`. Mount it and restore that check when billing ships.
@@ -80,8 +75,7 @@ is required first — is nutrition in scope for CheckList?**
 - **Schema changes migrate the tenant in place.** `provision:*` migrates an existing tenant to the
   schema lock's last version (see `docs/HOSTED_ROWBOAT.md` → sub-project B). rowboat's
   `rowboat migrate --plan` (expand/contract classification) and `movedFrom` column renames are not
-  wired into a CheckList script yet. Prod's Jazz-era users and their data will be carried over once,
-  by a one-time export/import (see the prod item under Engineering).
+  wired into a CheckList script yet.
 - **`knip.json`'s `better-auth` entry in `ignoreDependencies` has no home for its rationale** —
   `knip.json` is plain JSON and can't carry a comment. Recorded here: no source file imports
   `better-auth` directly, but the file:-linked `@jbroll/rowboat-auth-betterauth-react` package's

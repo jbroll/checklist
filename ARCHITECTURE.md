@@ -106,16 +106,14 @@ The folder's `owner_group_id` is a per-folder scope group, minted server-side vi
 Every mint at hosted rowboat's `POST <sync base>/groups` sends a `requestKey`, and rowboat answers
 a repeated key with the group its first mint made. `mintGroup(requestKey, parentGroupId?)` takes the
 key from its caller, never a default: a new folder (tree, JSON and text import) keys on its new row
-id (`folder:<id>`), the first-run seed on `seed:<identity>`, and the Jazz import on the source list
-(`jazz:<listId>`), so a re-run after a partial import reuses the groups it already made. The
+id (`folder:<id>`) and the first-run seed on `seed:<identity>`, so a retried mint reuses the group
+it already made. The
 anonymous claim's `mintScope(anonScope, requestKey)` sends the key rowboat's claim gives it, which
 stays the same across a lost reply and a resume.
 
-> **Direction — hosted rowboat (StaaS).** The embedded backend above is being superseded by running
-> CheckList against a hosted `@jbroll/rowboat-server` (sync/storage/RBAC/sharing move to rowboat;
-> CheckList keeps branded auth + billing + JWT issuance). The auth bridge (JWKS) and per-database
-> RBAC now exist on rowboat's side (phases A & B landed); sharing + the CheckList client repoint are
-> phase C. See [`docs/HOSTED_ROWBOAT.md`](docs/HOSTED_ROWBOAT.md).
+> **Hosted rowboat (StaaS).** CheckList runs against a hosted `@jbroll/rowboat-server`, which owns
+> sync, storage, RBAC and group management; CheckList keeps branded auth, billing and JWT issuance.
+> Prod moved from Jazz to it on 2026-12-03. See [`docs/HOSTED_ROWBOAT.md`](docs/HOSTED_ROWBOAT.md).
 
 ## Authentication & identity
 

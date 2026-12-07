@@ -44,11 +44,3 @@ CREATE TABLE IF NOT EXISTS verification (
     createdAt INTEGER,
     updatedAt INTEGER
 );
-
--- Jazz plugin fields (added to user table)
-CREATE TABLE IF NOT EXISTS jazzAccounts (
-    userId TEXT PRIMARY KEY,
-    jazzAccountId TEXT,
-    jazzSecret TEXT,
-    FOREIGN KEY (userId) REFERENCES user(id) ON DELETE CASCADE
-);

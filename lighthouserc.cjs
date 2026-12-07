@@ -34,7 +34,7 @@ module.exports = {
     },
     assert: {
       assertions: {
-        // Performance - warn at 50 (Jazz real-time sync can impact initial load)
+        // Performance - warn at 50
         'categories:performance': ['warn', { minScore: 0.5 }],
 
         // Accessibility - require 80+

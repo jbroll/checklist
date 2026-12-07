@@ -1,11 +1,10 @@
 # Intentional barrels / re-export modules allowed past the org-hooks
 # ts-no-reexports gate. One path-substring per line; '#' starts a comment.
 
-# rowboat narrow-waist: the single module app code imports the provider/auth from (paired
-# with ts-jazz-waist, which forces app code through this single module).
+# rowboat narrow-waist: the single module app code imports the provider/auth from.
 src/rowboat/index.ts
 
-# Schema barrel — single public entry point for the CoValue schemas.
+# Schema barrel — single public entry point for the schema types.
 src/schema/index.ts
 
 # Pre-existing component / hook / lib barrels (grandfathered at org-hooks

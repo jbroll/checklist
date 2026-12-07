@@ -16,12 +16,12 @@ The design below (§A/§B/§C, decisions resolved 2026-07-17) is being delivered
 | **B — scope-group RBAC in the worker** (§B) | `__group*` per-database tables, writer group-write channel, per-db `authFactory` + lazy root-group provisioning, folder-group mint endpoint, gated by `ServerConfig.rbac` (default off) | ✅ **Landed** on rowboat `main` (`4a87dc4`) |
 | **C — sharing / group management** (§C) | RBAC-pure **agent-mediated** sharing: `grant`/`revoke` writer ops + JWT-gated group-management endpoints; `@jbroll/rowboat-sharing` made pluggable (`GroupBackend` local/remote) with an optional agent dance; `__group*`-parameterized; mint `parentGroup` admin check fixed | ✅ **Landed** on rowboat `main` (`c4fb622`) |
 
-Rowboat-side proof for A/B/C ships as integration tests; the CheckList **client repoint** is the
-**cutover**, now designed as five sequenced sub-projects (deploy → provision → auth bridge → data-plane
-→ sharing) in
-[`docs/2026-07-18-checklist-hosted-rowboat-cutover-design.md`](2026-07-18-checklist-hosted-rowboat-cutover-design.md)
-(big-bang hard switch; fresh-start with user self-export; rowboat.rkroll.com deployed + a local hosted
-rowboat for dev).
+Rowboat-side proof for A/B/C ships as integration tests. The CheckList **client repoint** (the
+**cutover**) was designed as sequenced sub-projects (deploy → provision → auth bridge → data-plane
+→ sharing → account) in
+[`docs/2026-07-18-checklist-hosted-rowboat-cutover-design.md`](2026-07-18-checklist-hosted-rowboat-cutover-design.md);
+all of them have landed (below). Prod moved from Jazz to hosted rowboat on 2026-12-03, with its users
+and lists carried over by a one-time export/import (see `DEPLOY.md`).
 Detailed implementation plans + subagent execution logs are archived under
 [`docs/archive/`](archive/) (`…-phase-a-jwks-bridge.md`, `…-phase-b-rbac.md`, `…-phase-c-sharing.md`, and
 the `*-EXECUTION-LOG.md` files).
@@ -32,8 +32,7 @@ the `*-EXECUTION-LOG.md` files).
 which runs a local `@jbroll/rowboat-server` from the sibling `../rowboat` source via `tsx` on
 **http://localhost:3020**, with `ROWBOAT_AUTH_MODE=jwt` + `ROWBOAT_RBAC=on` (prod parity). Scratch
 state lives in the gitignored `.rowboat-dev/`; delete it to reset. Requires the sibling rowboat
-checkout to be built. Until sub-projects C/D repoint the client, this local server is standing
-scaffolding — nothing points at it yet.
+checkout to be built. The dev client syncs against it.
 
 **Prod deploy.** rowboat.rkroll.com is deployed from `../rowboat/packages/server` via
 `deploy-full.sh` + `deploy.conf`; the operator runbook is
