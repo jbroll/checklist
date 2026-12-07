@@ -70,6 +70,11 @@ is required first — is nutrition in scope for CheckList?**
   and `src/migrate-auth.ts`, so billing ships once index.ts mounts it, and `stripe.ts`'s
   `../../../shared/billing.js` import must bundle cleanly then.
 
+- **Move the Rowboat provider onto the SDK's `createSyncedRowboat`.** The factory is in
+  `@jbroll/rowboat-auth-betterauth-react` (rowboat `9cb761c0`, "Synced provider" in its README).
+  It replaces `src/lib/rowboat.tsx`, `src/lib/anonStoreHold.ts`, and the sync parts of
+  `src/lib/syncToken.ts`. The app's `provision` keeps the settings row and the Quick Errands seed.
+
 ## Standing notes & rationale
 
 - **Schema changes migrate the tenant in place.** `provision:*` migrates an existing tenant to the
