@@ -35,7 +35,7 @@ fields differ or `.nvmrc` names another Node major. To move to a new major, chan
 commit and regenerate the lockfiles in the next.
 
 npm 12 runs a dependency's install scripts only when `allowScripts` in that `package.json` approves
-them: `esbuild` and `lefthook` at the root, `better-sqlite3` and `esbuild` in `backend/`. `sharp`
+them: `esbuild` at the root, `better-sqlite3` and `esbuild` in `backend/`. `sharp`
 (used only by the icon and asset scripts) stays blocked. Approve a new one with
 `npm install-scripts approve <pkg>` after reading what its script does.
 

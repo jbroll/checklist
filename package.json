@@ -64,9 +64,7 @@
     "cap:android": "npx cap open android",
     "cap:ios": "npx cap open ios",
     "cap:run:android": "npx cap run android",
-    "cap:run:ios": "npx cap run ios",
-    "prepare": "lefthook install",
-    "setup:hooks": "lefthook install"
+    "cap:run:ios": "npx cap run ios"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -127,7 +125,6 @@
     "express": "^5.1.0",
     "jsdom": "^27.1.0",
     "knip": "^6.17.1",
-    "lefthook": "^2.1.9",
     "lint-staged": "^16.2.6",
     "marked": "^17.0.1",
     "postcss": "^8.4.49",
@@ -140,7 +137,6 @@
     "vitest": "^4.0.6"
   },
   "allowScripts": {
-    "esbuild": true,
-    "lefthook": true
+    "esbuild": true
   }
 }
