@@ -39,7 +39,8 @@ useFolderRole("folder", id): { role: "reader" | "writer" | "admin" | null; isOwn
 useUnplaced("folder"): { items; place(id, parentId); discard(id) }
 useRefusedTreeChanges(): { changes; clear() } // clears only what it showed
 useDroppedChanges(): { changes; clear() }
-useForgetRows(): (table, id) => Promise<void> // lost rows only
+useQuarantined(): { items; rehome(table, id, group); discard(table, id) }
+useForgetRows(): (table, id, { discardUnsent }?) => Promise<void> // lost rows only
 // @jbroll/rowboat-sharing-react
 useShareManager(...).accessBelow // null, or direct grants and pending invites at or below a folder
 ```
@@ -47,13 +48,15 @@ useShareManager(...).accessBelow // null, or direct grants and pending invites a
 What these do that isn't visible in the signatures:
 
 - **Ownership comes from the server.** A folder is the person's own when their account owns its group. `created_by` only says who made it, so never use it to decide whose it is.
-- **`useFolderRole`** answers `{ role: null, isOwner: false, lost: false }` for an unsent item that can't be saved where it is. It answers offline from the last reply. A role change that gives or takes no access shows only after a reconnect, a remount or a refused write.
+- **`useFolderRole`** answers `{ role: null, isOwner: false, lost: false }` for an unsent item that can't be saved where it is. It answers offline from the last reply. A role change that gives or takes no access shows when the page is next opened or brought to the front, after a reconnect, or after a refused write.
 - **`folderOps` reads the stored rows**, so a folder can be renamed, moved or filled straight after `create` resolves. Two creates started together have no fixed order. `uniqueName` is synchronous and may miss a name created a moment ago.
 - **`accessBelow`** is `null` while it loads, after a failure and for anyone but an admin. Never show `null` as an empty list. A grant with `removed: true` is on a deleted item: show it as one, with Remove. Remove a grant from a deeper item with `remove(accountId, grant.group)`. A grant with `group === accountId` can't be removed (400 `root_owner`), so offer no button.
 - **`useDroppedChanges`** lists unsent edits that this device gave up on. Show it wherever refused changes are shown. It can name an edit that was in fact saved, when the reply to it was lost.
+- **`useQuarantined`** lists every refused row that `useUnplaced` doesn't, such as content added offline to a folder whose access was then lost. An app must show both lists, because nothing else tells the person about that work.
+- **`useForgetRows`** throws `UnsentCreatesError`, with a `count`, when it would delete rows that were never saved. Ask the person, then call it again with `{ discardUnsent: true }`.
 - **Tests:** a store that implements `MutableStore` needs `stored(table)`. A faked pull reply for a tree table needs `groups` and `foreignGroups`.
 - **`useFolderTree`** returns `ready: false` until ownership is known: show a loading state, not an empty list. Archived and lost rows are included. An unsent item whose folder is gone is in neither `mine` nor `shared`. It shows in `useUnplaced`, so an app without that list seems to lose it.
-- **`useUnplaced`** items carry `content`, the number of unsent rows that `discard(id)` deletes too. Say so before discarding.
+- **`useUnplaced`** items carry `content`, the number of unsent rows that `discard(id)` deletes too. Say so before discarding. Offer a new place only when `placeable` is true.
 
 `createSyncedRowboat` returns these hooks already bound to the account's store.
 
@@ -83,7 +86,7 @@ What these do that isn't visible in the signatures:
 
 - [ ] **Step 1: Write the failing test**: the compiled schema's `relations.trees.folder` is `{ parentKey: "parent_id" }`, `folder` has `sort_key`, and it has no `sharing_mode`.
 - [ ] **Step 2:** Spread `folderColumns("folder")` into `Folder` in place of the columns it supplies. Keep `type`, `expanded`, `items`, `sessions`, `default_items`, `show_zone_headings`, `auto_categorize_enabled` and `autocomplete_domain`. Delete `sharing_mode`.
-- [ ] **Step 3:** Run `npm run schema:lock`, then `npm run schema:check`. Version 3 is added. `migrations: []` in `src/rowboat/provider.tsx` has been enough so far. If the check or the client demands a step for version 3, follow Rowboat's `docs/` on store upgrades and say so in the report.
+- [ ] **Step 3:** Rowboat can't turn an existing table into a folder table by migration. `schema:lock` would record the change as the next version, but the server and the client refuse it. So the app starts a new schema history. Delete `shared/schema.lock.json`, then run `npm run schema:lock` and `npm run schema:check`, which gives version 1. Keep `migrations: []`. Change `app: 'checklist'` in `src/rowboat/provider.tsx` to a new store name, and check what else uses the old one. Never delete the old store: it can hold unsent work, or a signed-out person's only copy. The release plan decides how that comes over.
 - [ ] **Step 4:** Recreate the local dev tenant (`npm run provision:local`) and confirm the app loads.
 - [ ] **Step 5:** This commit can't pass the type-check alone, so Tasks 1 and 2 share one commit at the end of Task 2.
 
@@ -141,7 +144,7 @@ export async function seedGroupId(accountId: string): Promise<string>; // a lowe
 
 **Model:** `sonnet`
 
-- [ ] **Step 1: Write failing tests**: a lost folder shows "No longer shared with you", the date of its last change and "Remove from this device", and is read-only; a refused move shows one plain message naming the folder, with a dismiss button that calls `clear`; "Couldn't be placed" lists each set-aside folder and "Choose a folder" calls `place`; discarding one warns that its unsent items will be deleted; nothing shows when there is nothing to report.
+- [ ] **Step 1: Write failing tests**: a lost folder shows "No longer shared with you", the date of its last change and "Remove from this device", and is read-only; a refused move shows one plain message naming the folder, with a dismiss button that calls `clear`; "Couldn't be placed" lists each set-aside folder and "Choose a folder" calls `place`; discarding one warns that its unsent items will be deleted; rows added offline to a folder whose access was then lost are listed, from `useQuarantined`, each with Discard; "Remove from this device" with such rows below asks first, naming how many will be deleted; nothing shows when there is nothing to report.
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.** Message text by code: `parent_changed` "Someone else moved it first", `not_writer` "You can't change that folder", `not_empty` "It still has something in it", `parent_gone` "That folder was deleted", `tree_cycle` "It would end up inside itself", `other_owner` "It belongs to someone else". Any other code shows the code.
 - [ ] **Step 4: Run.** Expected: PASS.
