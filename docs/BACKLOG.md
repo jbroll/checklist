@@ -91,9 +91,16 @@ is required first — is nutrition in scope for CheckList?**
 - **`DeleteFlow`:** Cancel stays active while a delete runs, focus is lost after Cancel and after
   "Remove from this device", the confirm button overflows for one very long unbroken word, and its
   tests use `shouldAdvanceTime`, which could be timing-sensitive on a loaded host.
-- **Dragging in the list editor drops below the pointer.** Its drop strips appear with the drag and
-  shift the items, as the tree's did. `keepSpace` on `ReorderDropZone` is the fix, but it adds 4 px per
-  item, so it should apply only while editing.
+- **A drop in the tree misses when the row is grabbed near its top.** The target is the one nearest
+  the dragged copy's middle, so a grab in about the top third of the row and a release on a folder's
+  middle lands on the strip under the folder. Fix: give `closestCenter` a zero-size `collisionRect` at
+  `pointerCoordinates`, with the normal rect when there are none, and add an e2e drag that grabs near
+  the top.
+- **Dragging in the list editor drops below the pointer** in a list that fits on the screen. Its drop
+  strips appear with the drag and shift the items by 4 px each, a full row by the eighth or ninth item.
+  Choosing the target by the pointer, as above, fixes it with no extra space between items.
+- **`dragFixedRowTo`** (`e2e/helpers/tree.ts`) doesn't scroll its row into view as `dragRowTo` does, so a
+  "nothing moves" case could pass without touching the row.
 - **`TreeTop` is declared twice** (`treeNodes.ts`, `folderRows.ts`).
 - **`listsIn` parses every row's items and sessions several times per change,** although `countLists`
   needs only `type` and `archived`.

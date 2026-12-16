@@ -110,7 +110,8 @@ handler ignores both: a disabled target is left out of collision detection, so t
 on the nearest allowed one. A lost folder is not draggable. The drop goes to the target nearest the
 dragged copy's middle. The strips between rows therefore take their room all the time
 (`keepSpace`): if they appeared with the drag, the rows would shift and the copy would sit below the
-pointer by the height of every strip above it.
+pointer by the height of every strip above it. The copy keeps the offset at which the row was
+grabbed, so a row grabbed near its top still lands lower than the pointer.
 
 Work the server refused, and folders the person lost, are reported by `FolderNotices` (above the
 tree) and `LostFolderNotice` (under the top of a lost tree). `FolderNotices` reads four lists and
@@ -125,11 +126,11 @@ appears in any of the four lists or the person dismisses it. Reason codes have o
 `src/lib/refusalText.ts`, and a code with none is shown as it is. Rowboat discards unsent edits to a
 row the server already holds when the group is refused (`unauthorized_group`, `unknown_group`), so
 offline edits to a shared list are lost when write access was removed meanwhile. A dropped
-change is never sent again, and Rowboat doesn't compare it with the server's row, which may already
-hold it when the reply to a push was lost. The next pull overwrites the local row, except in a folder
-the person can no longer read. The record doesn't tell these apart, so the notice says that what
-wasn't saved won't be, and may already be gone from this device. Deleting passes the number of unsent items
-the person agreed to (`DeleteFlow`). CheckList keeps a list's items and sessions as columns of its
+change is never sent again. Rowboat doesn't compare a refused push with the server's row, which may
+already hold the change when the reply to an earlier push was lost. The next pull overwrites the
+local row, except in a folder the person can no longer read. The record doesn't tell these apart, so
+the notice says that what wasn't saved won't be, and may already be gone from this device. Deleting
+passes the number of unsent items the person agreed to (`DeleteFlow`). CheckList keeps a list's items and sessions as columns of its
 folder row, so the SDK's count is 0 here and the question names the list's own items and sessions.
 Discarding a refused change drops every unsent edit to that row, which then returns to its saved
 version. A new folder is said to be unrecoverable only for the refusals that show the server does
