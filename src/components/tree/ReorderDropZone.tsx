@@ -10,14 +10,13 @@ interface ReorderDropZoneProps {
   parentId?: string; // Parent folder ID for context (folder reordering)
   parentPath?: string; // Parent path for context (template item reordering)
   isDragging: boolean;
+  /** Takes the strip's room when nothing is dragged too, so that the rows don't shift. */
+  keepSpace?: boolean;
 }
 
 /**
- * ReorderDropZone - Thin drop zone between items for reordering
- *
- * This component creates a subtle drop target between items that becomes
- * interactive during drag operations. It uses existing spacing to avoid
- * layout shifts.
+ * A thin drop target between rows, for reordering. Rows that shift when a drag starts leave the
+ * dragged copy below the pointer, by the height of every strip above, and the drop follows the copy.
  */
 export function ReorderDropZone({
   id,
@@ -26,6 +25,7 @@ export function ReorderDropZone({
   parentId,
   parentPath,
   isDragging,
+  keepSpace = false,
 }: ReorderDropZoneProps) {
   const parentAccess = useParentAccess();
   const { canDropOn } = useContext(DragRulesContext);
@@ -44,10 +44,7 @@ export function ReorderDropZone({
 
   const isOver = over && !refused;
 
-  // Only show during drag operations
-  if (!isDragging) {
-    return null;
-  }
+  if (!isDragging) return keepSpace ? <div className="h-1" /> : null;
 
   return (
     <div

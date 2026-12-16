@@ -278,11 +278,12 @@ export function setFolderRoles(roles: Record<string, FolderRole | undefined>): v
   folderRoles = new Map(Object.entries(roles));
 }
 
-let syncStatus = { lastGoodAt: null as number | null };
+const NO_SYNC = { lastGoodAt: null as number | null, lastError: null as string | null };
+let syncStatus = NO_SYNC;
 
-/** What the `useSyncStatus` stand-in reports; re-render for a change to show. */
-export function setSyncStatus(status: { lastGoodAt: number | null }): void {
-  syncStatus = status;
+/** What the `useSyncStatus` stand-in reports; re-render for a change to show. `{}` resets. */
+export function setSyncStatus(status: Partial<typeof NO_SYNC>): void {
+  syncStatus = { ...NO_SYNC, ...status };
 }
 
 export interface RenderWithRowboatOptions {

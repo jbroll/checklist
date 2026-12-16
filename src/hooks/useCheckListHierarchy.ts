@@ -23,7 +23,6 @@ export interface UseCheckListHierarchyResult {
   deleteNode: (id: string) => Promise<void>;
   /** Puts the folder before the sibling `before`, or last among its new siblings without one. */
   moveNode: (id: string, newParentId: string | null, before?: string) => Promise<void>;
-  generateUniqueName: (baseName: string, parentId: string | null) => string;
   findById: (id: string) => FolderRow | undefined;
   /** The lists, own and shared, that are neither archived nor under an archived folder. */
   getAllTemplateFolders: () => FolderRow[];
@@ -54,11 +53,6 @@ export function useCheckListHierarchy(
     [ops],
   );
 
-  const generateUniqueName = useCallback(
-    (baseName: string, parentId: string | null) => ops.uniqueName(parentId, baseName),
-    [ops],
-  );
-
   const findById = useCallback((id: string) => readFolder(g, id), [g]);
 
   const getAllTemplateFolders = useCallback(() => templateFolders, [templateFolders]);
@@ -69,19 +63,13 @@ export function useCheckListHierarchy(
     unarchiveNode,
     deleteNode,
     moveNode,
-    generateUniqueName,
     findById,
     getAllTemplateFolders,
   };
 }
 
-/** Predicate helpers kept for parity with the earlier hook's module exports. */
 export function isTemplateFolder(folder: { type: string }): boolean {
   return folder.type === 'template-folder';
-}
-
-export function isOrganizationalFolder(folder: FolderRow): boolean {
-  return folder.type === 'folder';
 }
 
 export class ItemLimitExceededError extends Error {

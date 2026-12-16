@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { FolderAccess } from '@/lib/folderAccess';
 import { useSortMode } from '@/lib/sortPreference';
 import type { FolderRow } from '@/schema/folder';
 import { buildItemTree, type ItemTreeNode } from '@/utils/itemTreeHelpers';
@@ -25,12 +26,19 @@ function Branch({ nodes }: { nodes: ItemTreeNode<Item>[] }) {
   );
 }
 
-/** The items of a list the person may only read and that has no session to show. */
+function accessText(access: FolderAccess): string | null {
+  if (!access.known) return "Your access to this list isn't known yet.";
+  return access.write ? null : 'Read-only: you can see this list but not change it.';
+}
+
+/** The items of a list with no session, for a reader or while the person's role is unknown. */
 export function ReadOnlyListView({
   template,
+  access,
   onBack,
 }: {
   template: FolderRow;
+  access: FolderAccess;
   onBack: () => void;
 }) {
   const { sortMode } = useSortMode();
@@ -43,9 +51,7 @@ export function ReadOnlyListView({
             <h1 className="truncate text-lg font-semibold text-content-primary sm:text-xl">
               {template.name}
             </h1>
-            <p className="text-sm text-content-secondary">
-              Read-only: you can see this list but not change it.
-            </p>
+            <p className="text-sm text-content-secondary">{accessText(access)}</p>
           </div>
           <button
             type="button"

@@ -1,10 +1,10 @@
 import { closestCenter, DndContext, DragOverlay } from '@dnd-kit/core';
 import { useCallback, useMemo, useState } from 'react';
 import { InstallInstructionsDialog } from '@/components/ui/InstallInstructionsDialog';
-import { isTemplateFolder, useCheckListHierarchy, useFolder } from '@/hooks';
+import { isTemplateFolder, useCheckListHierarchy } from '@/hooks';
 import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { usePWAInstall } from '@/lib/usePWAInstall';
-import { useFolderTree, usePort } from '@/rowboat';
+import { useFolderTree, usePort, useSyncStatus } from '@/rowboat';
 import { FolderNodeView } from './FolderNodeView';
 import { FolderNotices } from './FolderNotices';
 import { ReorderDropZone } from './ReorderDropZone';
@@ -68,6 +68,7 @@ export function TreeView({
     useCheckListHierarchy({ createdBy: author ?? 'anon' });
 
   const { mine, shared, ready } = useFolderTree('folder');
+  const offline = useSyncStatus().lastError === 'offline';
 
   const ownIds = useMemo(() => idsIn(mine), [mine]);
   const keys = useMemo(() => treeKeys(mine, shared), [mine, shared]);
@@ -97,7 +98,7 @@ export function TreeView({
     handleDragCancel,
   } = useTreeDragDrop({ findById, isOwn: (id) => ownIds.has(id), moveNode });
 
-  const selectedFolder = useFolder(selectedFolderId ?? null) ?? null;
+  const draggedFolder = activeFolderId === null ? undefined : findById(activeFolderId);
   const dragRules = useMemo(
     () => ({
       canDropOn: (destId: string | null) =>
@@ -189,6 +190,7 @@ export function TreeView({
                 beforeItemId={childNode.folder.id}
                 parentId={folder.id}
                 isDragging={!!activeFolderId}
+                keepSpace
               />
             )}
             {renderNode(childNode, node.lost || underLost)}
@@ -198,6 +200,7 @@ export function TreeView({
               beforeItemId={children[childIndex + 1]?.folder.id}
               parentId={folder.id}
               isDragging={!!activeFolderId}
+              keepSpace
             />
           </div>
         ))}
@@ -219,7 +222,7 @@ export function TreeView({
           <TreeViewHeader
             isDragging={!!activeFolderId}
             canCreateFolderOrList={ready && selectedAccess.write}
-            canImport={selectedAccess.write}
+            canImport={ready && selectedAccess.write}
             showArchivedTemplates={showArchivedTemplates}
             showArchivedSessions={showArchivedSessions}
             hideArchivedTemplatesToggle={hideArchivedTemplatesToggle}
@@ -251,7 +254,9 @@ export function TreeView({
           {ready && <FolderNotices />}
 
           {!ready ? (
-            <output className="block p-8 text-center text-content-tertiary">Loading…</output>
+            <output className="block p-8 text-center text-content-tertiary">
+              {offline ? 'Your lists load once this device is online.' : 'Loading…'}
+            </output>
           ) : folderTree.length === 0 && sharedTree.length === 0 ? (
             <div className="p-8 text-center text-content-tertiary">
               <p>No lists yet.</p>
@@ -267,6 +272,7 @@ export function TreeView({
                         id={`reorder-before-${node.folder.id}`}
                         beforeItemId={node.folder.id}
                         isDragging={!!activeFolderId}
+                        keepSpace
                       />
                     )}
                     {renderNode(node)}
@@ -275,6 +281,7 @@ export function TreeView({
                       afterItemId={node.folder.id}
                       beforeItemId={folderTree[index + 1]?.folder.id}
                       isDragging={!!activeFolderId}
+                      keepSpace
                     />
                   </div>
                 ))}
@@ -291,10 +298,11 @@ export function TreeView({
           )}
         </div>
 
-        <DragOverlay>
-          {activeFolderId && selectedFolder ? (
+        {/* The overlay stays over the rows for a moment after a drop and must not take their clicks. */}
+        <DragOverlay style={{ pointerEvents: 'none' }}>
+          {draggedFolder ? (
             <div className="bg-surface-elevated border-2 border-green-500 rounded-md px-3 py-2 shadow-lg opacity-90">
-              <span className="font-medium">{selectedFolder.name}</span>
+              <span className="font-medium">{draggedFolder.name}</span>
             </div>
           ) : null}
         </DragOverlay>

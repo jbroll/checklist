@@ -64,29 +64,39 @@ Archiving writes the folder's own row only. Readers treat a folder as archived w
 above it is (`isArchivedInTree` in `src/services/folderRows.ts`), so unarchiving a folder brings back
 everything under it that was not archived on its own.
 
-The tree view reads `useFolderTree('folder')`. Its `mine` holds the tops of the account's own trees and
-its `shared` holds every other visible top, such as a list shared from inside a folder the person
-cannot see. The tree shows `mine`, then a "Shared with me" section when `shared` has anything to
-show. While `ready` is false it shows a loading state, because the tree holds only what was made on
-this device until the first pull. Siblings sort by `sort_key`. A drop between two siblings moves the
-folder `before` the sibling after the drop zone, and a drop where the folder already is writes
-nothing.
+The tree view reads `useFolderTree('folder')`. Its `mine` holds the tops of the account's own trees
+and its `shared` holds every other visible top, such as a list shared from inside a folder the
+person cannot see. The tree shows `mine`, then a "Shared with me" section when `shared` has anything
+to show. While `ready` is false it shows a loading state, because the tree holds only what was made
+on this device until the first pull, and New and Import are off. When `useSyncStatus` reports
+`offline` it says that the lists load once the device is online. Siblings sort by `sort_key`. A drop
+between two siblings moves the folder `before` the sibling after the drop zone, and a drop where the
+folder already is writes nothing.
 
 What the person may do in a folder comes from `useFolderRole` through `folderAccess`
 (`src/lib/folderAccess.ts`), read with `useFolderAccess(id)`. A reader may not create, rename, move,
 archive, delete or edit items and sessions. A writer may do all of those except permanent delete of
-a folder (see below). An admin or the owner may also share. While the role is unknown every action stays available, because a refused change is
-kept. A lost folder is read-only. An unsent item that can't be saved where it is (`role: null`,
-not owner) keeps its actions but has no Share. The server checks every write, so this only decides
-what the screen offers.
+a folder (see below). An admin or the owner may also share. While the role is unknown, every action
+the person can choose stays available, and a refusal is shown to them. The app makes no write they
+didn't choose: opening a list creates no session, and opening a folder doesn't write its `expanded`
+flag. A lost folder is read-only. An unsent item that can't be saved where it is (`role: null`, not
+owner) keeps its actions but has no Share. The server checks every write, so this only decides what
+the screen offers.
 
 Permanent delete of an archived folder removes what is in it first, and the server then refuses the
 folder itself unless the person writes its parent or owns the tree at the top level. So it is offered
 only then (`canRemoveFolder`), and only with a known role: archiving stays with any writer. A role
 is known for the person's own folders at once, also offline and signed out.
 
-A reader opens a folder on this device only, since the `expanded` flag lives on the shared row. A
-reader who opens a list with no session sees its items in `ReadOnlyListView`: no session is created.
+A reader, or someone whose role is unknown, opens a folder on this device only, since the `expanded`
+flag lives on the shared row.
+
+Opening a list shows its newest session. With none, `useOpenList` creates one only for a role that is
+known and can write. Anyone else sees the items in `ReadOnlyListView`, which says that the list is
+read-only, or that the access isn't known yet. When the role arrives and can write, the same screen
+goes on to the session screen, with a session that arrived meanwhile or a new one. One creation runs
+at a time per list, so a second tap can't make two.
+
 A session screen over a list that can't be written shows the checked state but offers no checking,
 New, add or view change.
 
@@ -95,34 +105,43 @@ leaves and the one it enters, the top level is the owner's, and a move into anot
 is refused. `treeKeys` and `canDropOn` (`treeNodes.ts`) put every own folder in one tree and each
 shown shared top in its own, because two shared tops may belong to two accounts. A shared folder
 dropped on one of the person's own is refused for that reason. A refused target stays an enabled
-drop target marked `refused` in its data, and the drag-end handler ignores it: a disabled target is
-left out of collision detection, so the drop would land on the nearest allowed one. A lost folder is
-not draggable.
+drop target marked `refused` in its data, and a list is one with `isFolder: false`. The drag-end
+handler ignores both: a disabled target is left out of collision detection, so the drop would land
+on the nearest allowed one. A lost folder is not draggable. The drop goes to the target nearest the
+dragged copy's middle. The strips between rows therefore take their room all the time
+(`keepSpace`): if they appeared with the drag, the rows would shift and the copy would sit below the
+pointer by the height of every strip above it.
 
-Work the server refused, and folders the person lost, are reported by `FolderNotices` (above the tree)
-and `LostFolderNotice` (under the top of a lost tree). `FolderNotices` reads four lists and puts
-none in twice: refused moves and removes (`useRefusedTreeChanges`) and unsent edits this device gave
-up on (`useDroppedChanges`) share one "Changes that didn't go through" section with one Dismiss, which
-clears only what was shown; `useUnplaced` lists refused new folders under "Couldn't be placed", where
-"Choose a folder" is offered when `placeable` and only lists folders the person writes that are
-neither lost nor archived nor set aside itself (nor below a set-aside folder), plus the top level;
-`useQuarantined` lists the other refused rows under "Work that couldn't be saved", with one "Try again"
-whose count of rows sent is shown after the list empties, until a new entry appears in any of the
-four lists or the person dismisses it. Reason codes
-have one wording each in `src/lib/refusalText.ts`, and a code with none is shown as it is. Deleting
-passes the number of unsent items the person agreed to (`DeleteFlow`). CheckList keeps a list's items
-and sessions as columns of its folder row, so the SDK's count is 0 here and the question names the
-list's own items and sessions. Discarding a refused change drops every unsent edit to that row, which
-then returns to its saved version. A new folder is said to be unrecoverable only for the refusals
-that show the server does not hold it. When more would go, the SDK deletes nothing and throws
-`UnsentWorkError`, and the question is asked again with the new number. Each question's delete
-button is disabled for a second, so a double click on the one before cannot answer it wherever the
-button lands. A list's count of items leaves out archived items and category headings, since an item
-is deleted by archiving it; its sessions are all counted.
-A lost folder is read-only and shows "No longer shared with you" with its last change date.
-"Remove from this device" (`useForgetRows`) is on the top of a lost tree only, because it also removes
-the lost rows below it, and it counts the folder and list rows with unsent work. Rows below it that are
-not lost stay.
+Work the server refused, and folders the person lost, are reported by `FolderNotices` (above the
+tree) and `LostFolderNotice` (under the top of a lost tree). `FolderNotices` reads four lists and
+puts none in twice: refused moves and removes (`useRefusedTreeChanges`) and unsent edits this device
+gave up on (`useDroppedChanges`) share one "Changes that didn't go through" section with one
+Dismiss, which clears only what was shown; `useUnplaced` lists refused new folders under "Couldn't
+be placed", where "Choose a folder" is offered when `placeable` and only lists folders the person
+writes that are neither lost nor archived nor set aside itself (nor below a set-aside folder), plus
+the top level; `useQuarantined` lists the other refused rows under "Work that couldn't be saved",
+with one "Try again" whose count of rows sent is shown after the list empties, until a new entry
+appears in any of the four lists or the person dismisses it. Reason codes have one wording each in
+`src/lib/refusalText.ts`, and a code with none is shown as it is. Rowboat discards unsent edits to a
+row the server already holds when the group is refused (`unauthorized_group`, `unknown_group`), so
+offline edits to a shared list are lost when write access was removed meanwhile. A dropped
+change is never sent again, and Rowboat doesn't compare it with the server's row, which may already
+hold it when the reply to a push was lost. The next pull overwrites the local row, except in a folder
+the person can no longer read. The record doesn't tell these apart, so the notice says that what
+wasn't saved won't be, and may already be gone from this device. Deleting passes the number of unsent items
+the person agreed to (`DeleteFlow`). CheckList keeps a list's items and sessions as columns of its
+folder row, so the SDK's count is 0 here and the question names the list's own items and sessions.
+Discarding a refused change drops every unsent edit to that row, which then returns to its saved
+version. A new folder is said to be unrecoverable only for the refusals that show the server does
+not hold it. When more would go, the SDK deletes nothing and throws `UnsentWorkError`, and the
+question is asked again with the new number. Each question's delete button is disabled for a second,
+so a double click on the one before cannot answer it wherever the button lands. A list's count of
+items leaves out archived items and category headings, since an item is deleted by archiving it; its
+sessions are all counted. A lost folder is read-only and shows "No longer shared with you" with its
+last change date. "Remove from this device" (`useForgetRows`) is on the top of a lost tree only,
+because it also removes the lost rows below it. It always asks once first, because dropped edits
+don't count as unsent work and this copy can be the only one. It asks again when folder and list
+rows have unsent work, with their number. Rows below it that are not lost stay.
 
 The list limit counts the lists in `mine` that are neither archived nor under an archived folder
 (`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so
@@ -259,23 +278,23 @@ name is null; a member whose account was deleted still holds the membership and 
 account (<account id>)" with Remove. Below them the dialog lists, by the name of the folder each is
 on, the grants and pending invites on folders under this one (`accessBelow`), each with Remove or
 Revoke. A grant on a deleted folder is listed as "Deleted folder", and a grant on an account's own
-root group has no Remove. `accessBelow` is null while it loads, for someone who is not an admin,
-and after a failure. Only a failure makes the dialog say it couldn't load it, and the other two
-show nothing, so the dialog never says that nobody has access. A folder just created has no group
-on the server until its first push. When `useFolderRole` says the person owns it and the
-collaborator list answers 403 `forbidden` (which a failed request never does for someone with
-access), the dialog says "Saving this folder" (and that the device is offline, when it is) and
-reloads after each good sync round. Any other failure shows its error, with whatever loaded. A
-failed fetch (a `TypeError`, or any error when the browser is offline) shows that the device is
-offline instead of an empty list, and both notices stay until the reload after the next good round
-settles.
+root group has no Remove. `accessBelow` is null while it loads, for someone who is not an admin, and
+after a failure. Only a failure makes the dialog say it couldn't load it, and the other two show
+nothing. "No collaborators yet" shows only for a list that loaded, so a failure never reads as
+nobody having access. A folder just created has no group on the server until its first push. When
+`useFolderRole` says the person owns it and the collaborator list answers 403 `forbidden` (which a
+failed request never does for someone with access), the dialog says "Saving this folder" (and that
+the device is offline, when it is) and reloads after each good sync round. Any other failure shows
+its error, with whatever loaded. A failed fetch (a `TypeError`, or any error when the browser is
+offline) shows that the device is offline instead of an empty list, and both notices stay until the
+reload after the next good round settles.
 
-Errors are shown by `SharingError.code`:
-`root_group` (the folder is still in the account's private root group), `forbidden` (not an admin of
-the folder), otherwise a generic message. Every message on the dialog and the invite page ends with
-the error code, or the HTTP status when there is none (`sharingErrorText.ts`), and the full error
-goes to the browser console. The server's own error text is never shown; rowboat's share routes
-write it to the backend log.
+Errors are shown by `SharingError.code`: `forbidden` (not an admin of the folder), otherwise a
+generic message. Sharing an account's root group is refused as `root_group`, which a folder can't
+meet, because rowboat refuses a folder whose group already exists. Every message on the dialog and
+the invite page ends with the error code, or the HTTP status when there is none
+(`sharingErrorText.ts`), and the full error goes to the browser console. The server's own error text
+is never shown; rowboat's share routes write it to the backend log.
 
 Invites are token-based, time-limited, and server-validated (recipient email must match the
 authenticated session; the sender must still have access at acceptance). `App.tsx` routes

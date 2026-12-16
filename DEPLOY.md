@@ -68,6 +68,22 @@ Use `deploy-full.sh` to deploy both frontend and backend in one command:
 Always name the environment explicitly — a bare `./deploy-full.sh update` deploys test,
 not prod.
 
+### Before the folder release
+
+**Don't deploy this version, to test or prod, before Rowboat's data conversion has run.** It uses the
+folder schema, and against a server that still has the old one every sync fails. The order of the
+steps is in "The folder release" in Rowboat's `packages/server/DEPLOY_RUNBOOK.md`. Remove this section
+after that release.
+
+### CI jobs to run before a release
+
+No commit hook runs these two, so run them by hand, one after the other because they share ports:
+
+```bash
+sci push checklist/e2e-invite   # invite by email, with GreenMail
+sci push checklist/e2e-merge    # account merge, with GreenMail
+```
+
 ### Where to run deploys from
 
 Run deploys from the checkout that holds the tenant state files

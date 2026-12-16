@@ -31,7 +31,6 @@ import {
   isBetaUser,
   isPaidTier,
   needsSubscriptionSync,
-  recordUsageToBackend,
   redirectToCheckout,
   redirectToPortal,
   syncSubscriptionFromBackend,
@@ -477,28 +476,6 @@ describe('SubscriptionService - Backend Integration', () => {
       await syncSubscriptionFromBackend(g);
 
       expect(readSettings(g).subscription_synced_at).toBe(0);
-    });
-  });
-
-  describe('recordUsageToBackend', () => {
-    it('should send usage data to backend', async () => {
-      mockFetch.mockResolvedValueOnce({ ok: true });
-
-      await recordUsageToBackend(5);
-
-      expect(mockFetch).toHaveBeenCalledWith('/api/billing/usage', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        body: JSON.stringify({ listCount: 5 }),
-      });
-    });
-
-    it('should handle errors silently', async () => {
-      mockFetch.mockRejectedValueOnce(new Error('Network error'));
-
-      // Should not throw
-      await recordUsageToBackend(5);
     });
   });
 

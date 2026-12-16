@@ -133,7 +133,7 @@ export async function deleteForGood(page: Page, name: string): Promise<void> {
   await showArchivedLists(page, false);
 }
 
-const pushBody = (raw: Buffer | null, encoding: string | undefined): string =>
+export const pushBody = (raw: Buffer | null, encoding: string | undefined): string =>
   raw ? (encoding === 'gzip' ? gunzipSync(raw) : raw).toString('utf8') : '';
 
 /**
@@ -174,11 +174,21 @@ const centre = async (target: Locator): Promise<{ x: number; y: number }> => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
+/** The centre once a smooth scroll has ended. */
+async function settledCentre(target: Locator): Promise<{ x: number; y: number }> {
+  let at = await centre(target);
+  await expect(async () => {
+    const before = at;
+    at = await centre(target);
+    expect(at).toEqual(before);
+  }).toPass({ timeout: 10_000 });
+  return at;
+}
+
 /**
- * A real mouse drag of the row called `name`, released so that the dragged row's centre is at the
- * middle of `destination`. The drop strips between siblings appear when the drag starts and push the
- * row down, and the drag library adds that shift to the pointer's, so the row is measured again
- * after the drag has started.
+ * A real mouse drag of the row called `name`, from its middle to the middle of `destination`. The
+ * destination is measured once the drag has started, because the drop strips exist only then, and
+ * again after the move, because the tree scrolls by itself when the pointer is near its edge.
  */
 export async function dragRowTo(
   page: Page,
@@ -186,21 +196,26 @@ export async function dragRowTo(
   destination: () => Locator,
 ): Promise<void> {
   const source = draggable(page, name);
-  const start = await centre(source);
+  await source.scrollIntoViewIfNeeded();
+  const start = await settledCentre(source);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 12, start.y, { steps: 4 });
   await page.locator(ZONE).first().waitFor();
-  const now = await centre(source);
-  const target = await centre(destination());
-  await page.mouse.move(start.x + target.x - now.x, start.y + target.y - now.y, { steps: 12 });
+  await expect(async () => {
+    const aim = await centre(destination());
+    await page.mouse.move(aim.x, aim.y, { steps: 12 });
+    const now = await centre(destination());
+    expect(Math.abs(now.y - aim.y)).toBeLessThan(2);
+  }).toPass({ timeout: 10_000 });
   await page.mouse.up();
   await afterDrop(page);
 }
 
 /**
- * The drag library swallows clicks for 50 ms after a drop, and a row that was not moved slides back
- * to its place. No person clicks fast enough to meet either.
+ * The drag library swallows clicks for 50 ms after a drop, and its overlay, the copy of the row that
+ * follows the pointer, lies over the rows while it animates to where the row now is. No person clicks
+ * fast enough to meet either.
  */
 const afterDrop = (page: Page): Promise<void> =>
   page.evaluate(async () => {

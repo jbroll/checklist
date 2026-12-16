@@ -196,11 +196,13 @@ data into `useState`.
   while not `ready`. Pass it into `subscriptionService`; never work out ownership from `created_by`.
 - **What the person may do in a folder** comes from `useFolderAccess(id)` (`write`, `share`, `owner`),
   which wraps `useFolderRole` in one rule, `folderAccess` (`src/lib/folderAccess.ts`). Don't compare roles
-  in components. Any new write path checks `write`: a reader's write is refused and dropped. Permanent delete of a
+  in components. Any new write path checks `write`: a reader's write is refused and dropped. A write the
+  person didn't choose, such as the session made by opening a list (`useOpenList`), checks `known` too. Permanent delete of a
   folder also needs `canRemoveFolder`, because it removes the contents before the server can refuse.
 - **Refused and lost work** is shown by `FolderNotices` and `LostFolderNotice` from `useUnplaced`,
   `useQuarantined`, `useRefusedTreeChanges`, `useDroppedChanges` and `useForgetRows`. Deleting takes the
-  number of unsent items the person agreed to and handles `UnsentWorkError` (`DeleteFlow`). Reason
+  number of unsent items the person agreed to and handles `UnsentWorkError` (`DeleteFlow`). Removing a
+  lost folder from the device always asks first, since its copy can be the only one. Reason
   wording is `src/lib/refusalText.ts`.
 - **Moving a folder** is `moveNode(id, parentId, before?)`, with `before` the id of the sibling it goes
   ahead of.

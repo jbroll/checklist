@@ -11,7 +11,6 @@ export type {
 // Hierarchy management
 export {
   ItemLimitExceededError,
-  isOrganizationalFolder,
   isTemplateFolder,
   useCheckListHierarchy,
 } from './useCheckListHierarchy';

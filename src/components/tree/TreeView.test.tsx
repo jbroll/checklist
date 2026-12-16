@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionData } from '@/schema/folder';
 import { makeFolderRow } from '@/test/folderRow';
-import { renderWithRowboat, setFolderRoles, setTreeControl } from '@/test/rowboat';
+import { renderWithRowboat, setFolderRoles, setSyncStatus, setTreeControl } from '@/test/rowboat';
 import { TreeView } from './TreeView';
 
 vi.mock('@/lib/dialog-context', () => ({
@@ -26,6 +26,7 @@ describe('TreeView', () => {
   beforeEach(() => {
     setTreeControl({});
     setFolderRoles({});
+    setSyncStatus({});
   });
 
   it('shows the own folders in order of sort_key', () => {
@@ -57,6 +58,49 @@ describe('TreeView', () => {
     show([], { ready: false });
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByText('No lists yet.')).not.toBeInTheDocument();
+  });
+
+  it('says that the lists load once the device is online when sync reports it offline', () => {
+    setSyncStatus({ lastError: 'offline' });
+    show([], { ready: false });
+    expect(screen.getByText('Your lists load once this device is online.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  });
+
+  it('keeps showing Loading for a sync failure that is not about the connection', () => {
+    setSyncStatus({ lastError: '500' });
+    show([], { ready: false });
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+  });
+
+  it('offers Import only once the tree is ready', async () => {
+    const importItem = async () => {
+      await userEvent.setup().click(screen.getAllByRole('button', { name: 'More options' })[0]);
+      return screen.getByRole('menuitem', { name: 'Import' });
+    };
+    const { unmount } = show([], { ready: false });
+    expect(await importItem()).toHaveAttribute('aria-disabled', 'true');
+    unmount();
+    show([]);
+    expect(await importItem()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('shows the dragged folder, not the selected one, in an overlay that lets clicks through', async () => {
+    setFolderRoles({ dragged: { role: 'admin', isOwner: true, lost: false } });
+    renderWithRowboat(<TreeView selectedFolderId="selected" />, {
+      seed: { folder: [row('selected'), row('dragged')] },
+    });
+    fireEvent.mouseDown(screen.getByText('dragged'), { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 30, clientY: 0 });
+    const overlay = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.shadow-lg.opacity-90');
+      if (!found) throw new Error('no overlay');
+      return found;
+    });
+    expect(overlay).toHaveTextContent('dragged');
+    expect(overlay.parentElement).toHaveStyle({ pointerEvents: 'none' });
+    fireEvent.mouseUp(document);
   });
 
   it('shows the empty text for a ready tree with nothing in it', () => {

@@ -32,62 +32,59 @@ describe('LostFolderNotice', () => {
     ).toBeVisible();
   });
 
-  it('removes the folder from this device with no unsent work', async () => {
+  const remove = () =>
+    userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
+  const confirm = (name: RegExp) => screen.findByRole('button', { name });
+
+  it('asks once before removing, also with no unsent work', async () => {
     n.forget.mockResolvedValue(undefined);
     render(<LostFolderNotice folder={folder} />);
-    await userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
+    await remove();
+    expect(n.forget).not.toHaveBeenCalled();
+    const question = screen.getByRole('status');
+    expect(question).toHaveTextContent(
+      /this copy is removed from this device and can't be brought back unless it is shared with you again/i,
+    );
+    expect(question).not.toHaveTextContent(/never saved/);
+    await userEvent.click(await confirm(/^remove garden$/i));
+    expect(n.forget).not.toHaveBeenCalled();
+    await armed();
+    await userEvent.click(await confirm(/^remove garden$/i));
+    expect(n.forget).toHaveBeenCalledTimes(1);
     expect(n.forget).toHaveBeenCalledWith('folder', 'f1', { discardUnsent: 0 });
   });
 
-  it('asks first, naming how many items with unsent work go, and passes that number', async () => {
+  it('asks again, naming the unsent work, each time there is more than was agreed to', async () => {
     n.forget
       .mockRejectedValueOnce(new UnsentWorkError('folder', 'f1', 2))
+      .mockRejectedValueOnce(new UnsentWorkError('folder', 'f1', 4))
       .mockResolvedValue(undefined);
     render(<LostFolderNotice folder={folder} />);
-    await userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
+    await remove();
+    await armed();
+    await userEvent.click(await confirm(/^remove garden$/i));
     expect(await screen.findByRole('status')).toHaveTextContent(
       /2 folders or lists with work that was never saved/,
     );
-    expect(n.forget).toHaveBeenCalledTimes(1);
     await armed();
-    await userEvent.click(
-      screen.getByRole('button', { name: /remove garden and delete unsent work/i }),
-    );
+    await userEvent.click(await confirm(/remove garden and delete unsent work/i));
     expect(n.forget).toHaveBeenLastCalledWith('folder', 'f1', { discardUnsent: 2 });
+    expect(await screen.findByRole('status')).toHaveTextContent(/4 folders or lists/);
+    await armed();
+    await userEvent.click(await confirm(/remove garden and delete unsent work/i));
+    expect(n.forget).toHaveBeenLastCalledWith('folder', 'f1', { discardUnsent: 4 });
   });
 
-  it('shows the visible confirm text and puts Cancel where the first click landed', async () => {
-    n.forget.mockRejectedValueOnce(new UnsentWorkError('folder', 'f1', 2));
+  it('puts Cancel where the first click landed', async () => {
     render(<LostFolderNotice folder={folder} />);
     const idle = screen.getByRole('button', { name: /remove garden from this device/i });
     const at = Array.from((idle.parentElement as HTMLElement).querySelectorAll('button')).indexOf(
       idle,
     );
-    await userEvent.click(idle);
-    const confirm = await screen.findByRole('button', {
-      name: /remove garden and delete unsent work/i,
-    });
-    expect(confirm).toHaveTextContent('Remove Garden and delete unsent work');
-    const buttons = Array.from((confirm.parentElement as HTMLElement).querySelectorAll('button'));
+    await remove();
+    const button = await confirm(/^remove garden$/i);
+    const buttons = Array.from((button.parentElement as HTMLElement).querySelectorAll('button'));
     expect(buttons[at]?.textContent).toBe('Cancel');
-  });
-
-  it('asks again with the larger number if more work arrived meanwhile', async () => {
-    n.forget
-      .mockRejectedValueOnce(new UnsentWorkError('folder', 'f1', 1))
-      .mockRejectedValueOnce(new UnsentWorkError('folder', 'f1', 4))
-      .mockResolvedValue(undefined);
-    render(<LostFolderNotice folder={folder} />);
-    await userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
-    await armed();
-    await userEvent.click(
-      await screen.findByRole('button', { name: /remove garden and delete unsent work/i }),
-    );
-    await armed();
-    await userEvent.click(
-      await screen.findByRole('button', { name: /remove garden and delete unsent work/i }),
-    );
-    expect(n.forget).toHaveBeenLastCalledWith('folder', 'f1', { discardUnsent: 4 });
   });
 
   it('shows a failure and runs once at a time', async () => {
@@ -99,7 +96,9 @@ describe('LostFolderNotice', () => {
         }),
     );
     render(<LostFolderNotice folder={folder} />);
-    const button = screen.getByRole('button', { name: /remove garden from this device/i });
+    await remove();
+    await armed();
+    const button = await confirm(/^remove garden$/i);
     await userEvent.click(button);
     await userEvent.click(button);
     expect(n.forget).toHaveBeenCalledTimes(1);

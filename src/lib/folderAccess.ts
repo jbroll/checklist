@@ -16,7 +16,10 @@ const ADMIN: FolderAccess = { write: true, share: true, owner: false, known: tru
 const OWNER: FolderAccess = { write: true, share: true, owner: true, known: true };
 const UNKNOWN: FolderAccess = { ...OWNER, known: false };
 
-/** A refused change is kept, so an unknown role leaves every action available. */
+/**
+ * An unknown role leaves every action the person can choose available, because the server's refusal
+ * is shown to them. A write they didn't choose must check `known` too.
+ */
 export function folderAccess(role: FolderRole | undefined): FolderAccess {
   if (role === undefined) return UNKNOWN;
   if (role.lost) return READER;

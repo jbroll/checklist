@@ -13,11 +13,13 @@ export function LostFolderNotice({ folder }: { folder: FolderRow }) {
       <DeleteFlow
         label="Remove from this device"
         name={`Remove ${folder.name} from this device`}
-        firstCount={null}
+        firstCount={0}
         question={(n) =>
-          `Remove ${folder.name} from this device? It also deletes ${listsWithUnsentWork(n)}.`
+          `Remove ${folder.name}? This copy is removed from this device and can't be brought back unless it is shared with you again.${n > 0 ? ` It also deletes ${listsWithUnsentWork(n)}.` : ''}`
         }
-        confirmName={() => `Remove ${folder.name} and delete unsent work`}
+        confirmName={(n) =>
+          n > 0 ? `Remove ${folder.name} and delete unsent work` : `Remove ${folder.name}`
+        }
         run={(agreed) => forget('folder', folder.id, { discardUnsent: agreed })}
       />
     </div>

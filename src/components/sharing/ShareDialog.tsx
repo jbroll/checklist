@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { useFolderRole, useRowboat, useSelect, useSyncStatus } from '@/rowboat';
 import type { FolderRow } from '@/schema/folder';
 import { logSharingError, withErrorCode } from './sharingErrorText';
+import { useLoadOutcome } from './useLoadOutcome';
 
 type Role = 'reader' | 'writer' | 'admin';
 
@@ -48,11 +49,6 @@ function collaboratorName(c: Collaborator): string {
 function shareErrorMessage(err: Error): string {
   const code = err instanceof SharingError ? err.code : null;
   switch (code) {
-    case 'root_group':
-      return withErrorCode(
-        "This list can't be shared as it is: it lives in your account's private group.",
-        err,
-      );
     case 'forbidden':
       return withErrorCode('Only an admin of this list can share it.', err);
     default:
@@ -104,6 +100,7 @@ export function ShareDialog({ open, onOpenChange, folder }: ShareDialogProps) {
     fetchFn: (input, init) => fetch(input, { ...init, credentials: 'include' }),
   });
   // Every tree row mounts a closed dialog, so only an open one loads its group.
+  const manager = useShareManager(open ? folder.owner_group_id : null, sharing);
   const {
     collaborators,
     pendingInvites,
@@ -115,7 +112,9 @@ export function ShareDialog({ open, onOpenChange, folder }: ShareDialogProps) {
     remove,
     revoke,
     reload,
-  } = useShareManager(open ? folder.owner_group_id : null, sharing);
+  } = manager;
+
+  const outcome = useLoadOutcome(open, manager);
 
   // The server makes a new folder's group with its first push. Until then it answers the owner's
   // collaborator list with 403 forbidden, which a failed request never does for someone with access.
@@ -311,10 +310,14 @@ export function ShareDialog({ open, onOpenChange, folder }: ShareDialogProps) {
               <p className="mb-2 text-sm font-medium text-content-primary">
                 Collaborators {collaborators.length > 0 && `(${collaborators.length})`}
               </p>
-              {loading ? (
+              {loading || outcome === 'none' ? (
                 <p className="text-sm text-content-secondary">Loading...</p>
               ) : collaborators.length === 0 ? (
-                <p className="text-sm text-content-secondary">No collaborators yet</p>
+                <p className="text-sm text-content-secondary">
+                  {outcome === 'failed'
+                    ? "Couldn't load everyone who has access."
+                    : 'No collaborators yet'}
+                </p>
               ) : (
                 <ul className="space-y-2">
                   {collaborators.map((c) => (

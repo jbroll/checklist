@@ -13,8 +13,18 @@
  */
 import { expect, test } from '@playwright/test';
 import { uniqueFolderName } from './helpers/folder-name';
+import { waitForFolderPush } from './helpers/invite-helper';
 import { signInWithEmail, signUpAndSignIn, uniqueAuthedEmail } from './helpers/rowboat-auth';
-import { addItem, clickRow, createFolderIn, createListIn, expectNested, folderRow } from './helpers/tree';
+import {
+  addItem,
+  clickRow,
+  createFolderIn,
+  createListIn,
+  expectNested,
+  folderRow,
+  notices,
+  pushBody,
+} from './helpers/tree';
 
 test('second-device login keeps exactly one seeded Quick Errands list', async ({
   page,
@@ -52,12 +62,59 @@ test('second-device login keeps exactly one seeded Quick Errands list', async ({
     // second copy arriving late still fails the test.
     await page2.waitForTimeout(5000);
     expect(await page2.getByText('Quick Errands').count()).toBe(1);
+    await expect(notices(page2)).toHaveText('');
   } finally {
     await device2.close();
   }
 
   // Device 1 is unaffected by device 2's login.
   expect(await page.getByText('Quick Errands').count()).toBe(1);
+  await expect(notices(page)).toHaveText('');
+});
+
+test('two devices that each seed Quick Errands before either has synced it show one list and no notice', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const email = uniqueAuthedEmail('seed-race');
+  const password = 'Checklist-New-Device-2026!';
+  const fromOne = uniqueFolderName('From One');
+  const fromTwo = uniqueFolderName('From Two');
+
+  // Device 1 seeds, but its push of the seed doesn't arrive, so device 2 finds an account with no folder.
+  let blocked = true;
+  await page.route('**/api/sync/sync', (route) => {
+    const req = route.request();
+    const body = pushBody(req.postDataBuffer(), req.headers()['content-encoding']);
+    return blocked && body.includes('Quick Errands') ? route.abort() : route.continue();
+  });
+  await signUpAndSignIn(page, { email, password, name: 'Seed Tester' });
+  await expect(page.getByText('Quick Errands')).toHaveCount(1, { timeout: 30_000 });
+
+  const device2 = await browser.newContext();
+  const page2 = await device2.newPage();
+  try {
+    const seededByTwo = waitForFolderPush(page2, 'Quick Errands');
+    await signInWithEmail(page2, { email, password });
+    await seededByTwo;
+
+    const seededByOne = waitForFolderPush(page, 'Quick Errands');
+    blocked = false;
+    await seededByOne;
+
+    // A folder from each device reaching the other shows that both have synced since.
+    await createFolderIn(page, null, fromOne);
+    await expect(folderRow(page2, fromOne)).toBeVisible({ timeout: 60_000 });
+    await createFolderIn(page2, null, fromTwo);
+    await expect(folderRow(page, fromTwo)).toBeVisible({ timeout: 60_000 });
+    for (const device of [page, page2]) {
+      await expect(device.getByText('Quick Errands')).toHaveCount(1);
+      await expect(notices(device)).toHaveText('');
+    }
+  } finally {
+    await device2.close();
+  }
 });
 
 test('a folder made while signed out keeps its list and item after sign-in, on every device', async ({

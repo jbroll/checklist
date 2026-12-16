@@ -140,12 +140,30 @@ describe('FolderNotices', () => {
       expect(text).not.toContain('gone-id');
     });
 
-    it('words a dropped change so that it allows for a saved edit', () => {
-      n.dropped.changes = [dropped('Trip')];
+    it.each([
+      'unauthorized_group',
+      'unknown_group',
+      'not_writer',
+      'id_taken',
+    ])('says that the changes dropped for %s will not be saved', (reason) => {
+      n.dropped.changes = [dropped('Trip', ['items'], reason)];
       show();
-      expect(screen.getByTestId('folder-notices')).toHaveTextContent(
-        /Trip.*may (have been|already be) saved/,
+      const notices = screen.getByTestId('folder-notices');
+      expect(notices).toHaveTextContent(
+        /Your change to Trip was given up on: .*\. Your changes to it that weren't saved yet won't be saved and may already be gone from this device\./,
       );
+      expect(notices).not.toHaveTextContent(/saved anyway/);
+    });
+
+    it.each([
+      [['__deleted']],
+      [['__deleted', '__row']],
+    ])('says nothing about other changes when only a delete was dropped (%j)', (columns) => {
+      n.dropped.changes = [dropped('Trip', columns, 'unauthorized_group')];
+      show();
+      const notices = screen.getByTestId('folder-notices');
+      expect(notices).toHaveTextContent(/Deleting Trip was given up on/);
+      expect(notices).not.toHaveTextContent(/weren't saved yet/);
     });
 
     it('tells a dropped new item and a dropped delete apart from an edit', () => {

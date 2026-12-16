@@ -471,6 +471,14 @@ test.describe('Invite Accept Page UI', () => {
 
 test.describe('Share Dialog - Empty States', () => {
   test('should show empty collaborators message', async ({ page }) => {
+    // Without these two the dialog can't load, and it says so instead.
+    await page.route('**/api/shares/targets/*/role', (route) =>
+      route.fulfill({ json: { role: 'admin', isAdmin: true } }),
+    );
+    await page.route('**/api/shares/targets/*/access', (route) =>
+      route.fulfill({ json: { grants: [], invites: [] } }),
+    );
+
     // Mock empty collaborators
     await page.route('**/api/shares/targets/*/collaborators', (route) => {
       route.fulfill({

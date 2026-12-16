@@ -82,6 +82,68 @@ test('a reader sees no write actions and opening a list creates no session', asy
   await expect(notices(bo.page)).toHaveText('');
 });
 
+test('a list opened before the role is known gets a session for a writer and none for a reader', async ({ browser }) => {
+  const readFolder = uniqueFolderName('Early Read');
+  const readList = uniqueFolderName('Early Read List');
+  const writeFolder = uniqueFolderName('Early Write');
+  const writeList = uniqueFolderName('Early Write List');
+  const later = uniqueFolderName('Early Later');
+  for (const [folder, list, role] of [
+    [readFolder, readList, 'reader'],
+    [writeFolder, writeList, 'writer'],
+  ] as const) {
+    await createFolderIn(ann.page, null, folder);
+    await createListIn(ann.page, folder, list);
+    await acceptInvite(bo.page, await shareFolder(ann.page, folder, bo.email, role));
+  }
+
+  const device = await browser.newContext();
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    const page = await device.newPage();
+    await page.route('**/api/sync/roles', async (route) => {
+      await released;
+      await route.continue();
+    });
+    const unknown = page.getByText("Your access to this list isn't known yet.");
+    const done = page.getByRole('button', { name: 'Done', exact: true });
+    await signInWithEmail(page, { email: bo.email, password: bo.password });
+    await expectNested(page, readFolder, readList);
+    await clickRow(page, readList);
+    await expect(unknown).toBeVisible();
+    await done.click();
+    await expectNested(page, writeFolder, writeList);
+    await clickRow(page, writeList);
+    await expect(unknown).toBeVisible();
+
+    release();
+    await expect(page.getByRole('button', { name: /add and edit items/i })).toBeVisible();
+    await done.click();
+
+    await expectNested(page, readFolder, readList);
+    await clickRow(page, readList);
+    await expect(page.getByText('Read-only: you can see this list but not change it.')).toBeVisible();
+    await done.click();
+
+    // A later list from Ann reaching this device shows that a sync round has run since.
+    await createListIn(ann.page, readFolder, later);
+    await expectNested(page, readFolder, later);
+    await expect(folderRow(page, readList).getByRole('button', { name: /^(Expand|Collapse)$/ })).toHaveCount(0);
+    await expect(notices(page)).toHaveText('');
+
+    await expectNested(ann.page, writeFolder, writeList);
+    await folderRow(ann.page, writeList).getByRole('button', { name: 'Expand' }).click();
+    // Session rows show only under an open list, and this is the only open one.
+    await expect(ann.page.getByRole('button', { name: /^today/ })).toHaveCount(1);
+  } finally {
+    release();
+    await device.close();
+  }
+});
+
 test('a writer can archive a shared top folder but not delete it, and its contents stay', async () => {
   const folder = uniqueFolderName('Writer Folder');
   const list = uniqueFolderName('Writer List');

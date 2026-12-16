@@ -21,6 +21,7 @@ import {
 } from './helpers/rowboat-auth';
 import {
   createFolderIn,
+  createListIn,
   deleteForGood,
   dragRowTo,
   expectNested,
@@ -99,6 +100,32 @@ test('dragging a folder between two siblings reorders them and the order survive
   await page.reload();
   await waitForAuthedShell(page);
   await expect.poll(() => topLevelNames(page)).toEqual(expected);
+});
+
+test('a folder dropped on a list stays where it is, and one dropped beside the list moves there', async ({
+  page,
+}) => {
+  const list = uniqueFolderName('Drop List');
+  const next = uniqueFolderName('Next Folder');
+  const mover = uniqueFolderName('Moved Folder');
+  await signUpAndSignIn(page, {
+    email: uniqueAuthedEmail('folders-drop-on-list'),
+    password: 'Checklist-Authed-Test-2026!',
+    name: 'Drop Tester',
+  });
+  await createListIn(page, null, list);
+  await createFolderIn(page, null, next);
+  await createFolderIn(page, null, mover);
+  const before = await topLevelNames(page);
+  expect(before.slice(-3)).toEqual([list, next, mover]);
+
+  await dragRowTo(page, mover, () => folderRow(page, list));
+  expect(await topLevelNames(page)).toEqual(before);
+
+  await dragRowTo(page, mover, () => reorderZone(page, before.indexOf(list) + 1));
+  await expect
+    .poll(() => topLevelNames(page))
+    .toEqual([...before.slice(0, -3), list, mover, next]);
 });
 
 test('folders created, moved and deleted offline show on a second device after reconnecting', async ({

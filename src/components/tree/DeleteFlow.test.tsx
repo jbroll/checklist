@@ -12,7 +12,7 @@ vi.mock('@/rowboat', async () => {
 const tooMuch = (count: number) => new UnsentWorkError('folder', 'f1', count);
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-function setup(run: (agreed: number) => Promise<void>, firstCount: number | null = 1) {
+function setup(run: (agreed: number) => Promise<void>, firstCount = 1) {
   const user = userEvent.setup({ delay: null });
   render(
     <DeleteFlow
@@ -72,17 +72,6 @@ describe('DeleteFlow', () => {
     await user.click(confirm());
     expect(run).toHaveBeenLastCalledWith(2);
     expect(run).toHaveBeenCalledTimes(3);
-  });
-
-  it('waits after a question that comes from a first attempt with none agreed', async () => {
-    const run = vi.fn().mockRejectedValueOnce(tooMuch(3)).mockResolvedValue(undefined);
-    const user = setup(run, null);
-    await user.click(screen.getByRole('button', { name: 'Delete Trip' }));
-    await user.click(confirm());
-    expect(run).toHaveBeenCalledTimes(1);
-    await wait(1000);
-    await user.click(confirm());
-    expect(run).toHaveBeenLastCalledWith(3);
   });
 
   it('keeps the accessible name while the button waits', async () => {

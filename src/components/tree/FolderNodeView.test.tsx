@@ -21,6 +21,7 @@ import { DragRulesContext, FolderAccessContext } from './treeAccess';
 const dnd = vi.hoisted(() => ({
   draggable: vi.fn(),
   droppable: vi.fn(),
+  isOver: false,
 }));
 
 vi.mock('@/rowboat', async () => {
@@ -36,7 +37,7 @@ vi.mock('@dnd-kit/core', () => ({
   },
   useDroppable: (options: unknown) => {
     dnd.droppable(options);
-    return { setNodeRef: vi.fn(), isOver: false };
+    return { setNodeRef: vi.fn(), isOver: dnd.isOver };
   },
 }));
 
@@ -64,6 +65,7 @@ describe('FolderNodeView', () => {
   });
   afterEach(() => {
     vi.clearAllMocks();
+    dnd.isOver = false;
   });
 
   const defaultProps = {
@@ -124,6 +126,7 @@ describe('FolderNodeView', () => {
   describe('expand/collapse', () => {
     it('calls onToggleExpand when expand control is clicked', async () => {
       const user = userEvent.setup();
+      setFolderRoles({ [defaultProps.folder.id]: { role: 'writer', isOwner: false, lost: false } });
       const onToggleExpand = vi.fn();
 
       render(
@@ -368,11 +371,48 @@ describe('FolderNodeView', () => {
         </DragRulesContext.Provider>,
       );
       expect(dnd.droppable).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          disabled: false,
-          data: expect.objectContaining({ refused: true }),
-        }),
+        expect.objectContaining({ data: expect.objectContaining({ refused: true }) }),
       );
+    });
+
+    it('keeps a list a drop target that is not a folder, and never highlights it', () => {
+      dnd.isOver = true;
+      const highlighted = (type: 'folder' | 'template-folder') => {
+        const { container, unmount } = render(
+          <FolderNodeView {...defaultProps} folder={makeFolder({ type })} />,
+        );
+        const found = container.querySelector('.border-dashed') !== null;
+        unmount();
+        return found;
+      };
+      expect(highlighted('folder')).toBe(true);
+      expect(highlighted('template-folder')).toBe(false);
+      const options = dnd.droppable.mock.lastCall?.[0];
+      expect(options.disabled ?? false).toBe(false);
+      expect(options.data.isFolder).toBe(false);
+    });
+
+    it('opens a folder on this device only while the role is unknown, and keeps it open', async () => {
+      const user = userEvent.setup();
+      const onToggleExpand = vi.fn();
+      const tree = () => (
+        <FolderNodeView {...defaultProps} onToggleExpand={onToggleExpand} hasChildren>
+          <p>inside</p>
+        </FolderNodeView>
+      );
+      const { rerender } = render(tree());
+      await user.click(screen.getByRole('button', { name: /expand/i }));
+      expect(screen.getByText('inside')).toBeInTheDocument();
+      expect(onToggleExpand).not.toHaveBeenCalled();
+
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('writer') });
+      rerender(tree());
+      expect(screen.getByText('inside')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /collapse/i }));
+      expect(screen.queryByText('inside')).not.toBeInTheDocument();
+      expect(onToggleExpand).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: /expand/i }));
+      expect(onToggleExpand).toHaveBeenCalledTimes(1);
     });
 
     it('opens a reader folder without writing the shared row', async () => {

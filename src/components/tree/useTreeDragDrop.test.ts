@@ -40,6 +40,7 @@ describe('useTreeDragDrop', () => {
   it.each([
     ['a nested folder on its own parent', 'nested', onFolder('top')],
     ['a top-level folder on the root', 'top', ROOT],
+    ['a folder on a list', 'other', { isFolder: false, folderId: 'nested', refused: false }],
   ])('does not move %s', (_name, id, target) => {
     expect(drop(id, target)).not.toHaveBeenCalled();
   });

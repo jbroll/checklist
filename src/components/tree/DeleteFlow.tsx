@@ -7,8 +7,8 @@ interface DeleteFlowProps {
   label: string;
   /** Accessible name of the first button, which names the folder. */
   name: string;
-  /** How many items with unsent work the first question names; null runs with none agreed and asks only if there are some. */
-  firstCount: number | null;
+  /** How many items with unsent work the first question names. */
+  firstCount: number;
   question: (count: number) => string;
   /** The text of the button that deletes, naming the folder. */
   confirmName: (count: number) => string;
@@ -70,7 +70,7 @@ export function DeleteFlow({
           size="sm"
           aria-label={name}
           disabled={busy}
-          onClick={() => (firstCount === null ? attempt(0) : ask(firstCount))}
+          onClick={() => ask(firstCount)}
         >
           {label}
         </Button>

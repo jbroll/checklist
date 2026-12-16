@@ -9,9 +9,9 @@ import { useDialogManager } from '@/lib/useDialogManager';
 import { useNavigationHistory } from '@/lib/useNavigationHistory';
 import { useTemplateNavigation } from '@/lib/useTemplateNavigation';
 import { usePort, useRowboat } from '@/rowboat';
-import * as sessionService from '@/services/sessionService';
 import * as subscriptionService from '@/services/subscriptionService';
 import { DialogManager, type SessionExportData } from './DialogManager';
+import { useOpenList } from './useOpenList';
 
 // Lazy load heavy components to reduce initial bundle
 const SessionView = lazy(() =>
@@ -33,8 +33,8 @@ interface AppContainerProps {
  * AppContainer — renders the folder tree (or a session view) over the rowboat graph.
  *
  * Template/session selection, the subscription/upgrade banner, and export/import dialogs are
- * wired onto the rowboat graph (`g` via `useRowboat()`) and the services (`sessionService`,
- * `subscriptionService`, `useCheckListHierarchy`).
+ * wired onto the rowboat graph (`g` via `useRowboat()`), `useOpenList`, `subscriptionService` and
+ * `useCheckListHierarchy`.
  *
  * The top-level view (tree vs session) is driven by `useNavigationHistory`'s `navState`, so browser
  * back/forward toggle TreeView↔SessionView. Opening a session pushes a history entry; switching
@@ -65,6 +65,7 @@ export function AppContainer({
 
   const listCount = useOwnListCount();
   useSessionCleanup();
+  const { sessionFor, access: openListAccess } = useOpenList(navState, replaceState);
 
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [sessionExportData, setSessionExportData] = useState<SessionExportData | null>(null);
@@ -121,18 +122,7 @@ export function AppContainer({
   };
 
   const handleTemplateSelect = async (templateId: string, access: FolderAccess) => {
-    const sessions = sessionService.getSessions(g, templateId).filter((s) => !s.archived);
-
-    let sessionId: string | null;
-    if (sessions.length > 0) {
-      const latest = sessions.reduce((latest, current) =>
-        current.createdAt > latest.createdAt ? current : latest,
-      );
-      sessionId = latest.id;
-    } else {
-      sessionId = access.write ? await sessionService.createSession(g, templateId) : null;
-    }
-
+    const sessionId = await sessionFor(templateId, access);
     selectTemplate(templateId);
     navigateTo({ view: 'session', templateId, sessionId });
   };
@@ -149,7 +139,11 @@ export function AppContainer({
       if (navState.sessionId === null) {
         return (
           <Suspense fallback={<LoadingScreen />}>
-            <ReadOnlyListView template={sessionTemplate} onBack={handleBackToTemplates} />
+            <ReadOnlyListView
+              template={sessionTemplate}
+              access={openListAccess}
+              onBack={handleBackToTemplates}
+            />
           </Suspense>
         );
       }

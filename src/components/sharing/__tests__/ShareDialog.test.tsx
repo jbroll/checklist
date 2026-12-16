@@ -140,7 +140,6 @@ describe('ShareDialog', () => {
   });
 
   it.each([
-    ['root_group', 400, /can't be shared as it is: .* \(root_group\)$/],
     ['forbidden', 403, /^Only an admin of this list can share it\. \(forbidden\)$/],
     ['invalid_role', 400, /^Something went wrong\. Please try again\. \(invalid_role\)$/],
     [null, 401, /^Something went wrong\. Please try again\. \(401\)$/],
@@ -414,7 +413,45 @@ describe('ShareDialog on a folder not yet saved', () => {
     mockGetCollaborators.mockRejectedValue(new SharingError('down', 503, null));
     render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
     expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load everyone who has access.")).toBeInTheDocument();
+    expect(screen.queryByText(/No collaborators yet/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Saving this folder/)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('does not say that nobody has access while an invite is sent after a failed load', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCollaborators.mockRejectedValueOnce(new SharingError('down', 503, null));
+    const sent = Promise.withResolvers<unknown>();
+    mockCreateInvite.mockReturnValue(sent.promise);
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText("Couldn't load everyone who has access.")).toBeInTheDocument();
+
+    enterRecipient('r@example.com');
+    fireEvent.click(screen.getByRole('button', { name: /email/i }));
+    await waitFor(() => expect(mockCreateInvite).toHaveBeenCalled());
+    expect(screen.queryByText(/Something went wrong/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No collaborators yet/)).not.toBeInTheDocument();
+    expect(screen.getByText("Couldn't load everyone who has access.")).toBeInTheDocument();
+
+    sent.resolve({ token: 'tok', shareUrl: 'https://app/invite/tok', emailSent: true });
+    expect(await screen.findByText(/No collaborators yet/)).toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('says there are no collaborators when only the invite failed', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetGroupRole.mockResolvedValue({ role: 'writer', isAdmin: false });
+    mockGetCollaborators.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve([]), 5)),
+    );
+    mockCreateInvite.mockRejectedValue(new SharingError('down', 503, null));
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/No collaborators yet/)).toBeInTheDocument();
+    enterRecipient('r@example.com');
+    fireEvent.click(screen.getByRole('button', { name: /email/i }));
+    expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
+    expect(await screen.findByText(/No collaborators yet/)).toBeInTheDocument();
     consoleError.mockRestore();
   });
 

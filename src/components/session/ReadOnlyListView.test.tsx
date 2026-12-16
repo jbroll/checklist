@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { folderAccess } from '@/lib/folderAccess';
 import { makeFolderRow } from '@/test/folderRow';
 import { ReadOnlyListView } from './ReadOnlyListView';
+
+const reader = folderAccess({ role: 'reader', isOwner: false, lost: false });
 
 const item = (id: string, name: string, type: 'item' | 'category' = 'item', path = name) => ({
   id,
@@ -22,7 +25,7 @@ describe('ReadOnlyListView', () => {
       name: 'Groceries',
       items: [item('1', 'Milk'), item('2', 'Bread')],
     });
-    render(<ReadOnlyListView template={template} onBack={() => {}} />);
+    render(<ReadOnlyListView template={template} access={reader} onBack={() => {}} />);
     expect(screen.getByText('Milk')).toBeInTheDocument();
     expect(screen.getByText('Bread')).toBeInTheDocument();
     expect(screen.getByText(/read-only/i)).toBeInTheDocument();
@@ -30,7 +33,11 @@ describe('ReadOnlyListView', () => {
 
   it('says so when the list has no items', () => {
     render(
-      <ReadOnlyListView template={makeFolderRow({ id: 'l', name: 'Empty' })} onBack={() => {}} />,
+      <ReadOnlyListView
+        template={makeFolderRow({ id: 'l', name: 'Empty' })}
+        access={reader}
+        onBack={() => {}}
+      />,
     );
     expect(screen.getByText('No items in this list yet.')).toBeInTheDocument();
   });

@@ -164,14 +164,4 @@ describe('useCheckListHierarchy', () => {
     const { result } = setup();
     expect(result.current.getAllTemplateFolders().map((f) => f.id)).toEqual(['shared']);
   });
-
-  it('generateUniqueName numbers a taken name among its siblings', async () => {
-    const { result, add } = setup();
-    const parent = await add('Parent');
-    await add('List', parent);
-    expect(result.current.generateUniqueName('List', parent)).toBe('List (2)');
-    await add('List (2)', parent);
-    expect(result.current.generateUniqueName('List', parent)).toBe('List (3)');
-    expect(result.current.generateUniqueName('List', null)).toBe('List');
-  });
 });

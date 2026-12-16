@@ -40,16 +40,7 @@ interface FolderNodeViewProps {
   hideArchiveAction?: boolean;
 }
 
-/**
- * FolderNodeView — renders one row of the folder tree.
- *
- * Rename/archive/delete/Share and drag-and-drop reparenting are wired to the rowboat graph via
- * `TreeView`'s `useCheckListHierarchy` handlers and `ShareDialog` (keyed by
- * `folder.owner_group_id`). Still dropped vs. the pre-port version: item count, Duplicate, and
- * the autocomplete-domain submenu — those are items-tree features with their own follow-up;
- * per-folder Import/Export are not here either —
- * export/import now live on `TreeViewHeader` (template-scoped, not per-row).
- */
+/** One row of the folder tree, with its menu, drag handle and drop target, and the rows under it. */
 export const FolderNodeView = memo(function FolderNodeView({
   folder,
   level,
@@ -74,10 +65,17 @@ export const FolderNodeView = memo(function FolderNodeView({
   const access = useFolderAccess(folderId);
   const parentAccess = useParentAccess();
   const { canDropOn } = useContext(DragRulesContext);
-  // The row's expanded flag is shared, so someone who can't write it opens a folder on this device only.
-  const [openHere, setOpenHere] = useState(folder.expanded);
-  const expanded = access.write ? folder.expanded : openHere;
-  const toggleExpand = access.write ? onToggleExpand : () => setOpenHere((open) => !open);
+  // The row's expanded flag is shared, so someone not known to write it opens a folder on this device only.
+  const [openHere, setOpenHere] = useState<boolean | null>(null);
+  const expanded = openHere ?? folder.expanded;
+  const toggleExpand = () => {
+    if (!access.known || !access.write) {
+      setOpenHere(!expanded);
+      return;
+    }
+    setOpenHere(null);
+    if (expanded === folder.expanded) onToggleExpand();
+  };
   const canMove = access.write && (parentAccess === null ? access.owner : parentAccess.write);
   const canRemove = canRemoveFolder(access, parentAccess);
   // An archived folder's Delete removes it for good, contents first.
@@ -108,14 +106,13 @@ export const FolderNodeView = memo(function FolderNodeView({
     disabled: !canMove,
   });
 
-  // A refused target stays enabled, so a drop over it does nothing and not land on the nearest other folder.
+  // A list and a refused folder stay enabled, so a drop on one does nothing. With a disabled target it
+  // would land on the nearest other folder.
   const refused = !access.write || !canDropOn(folderId);
 
-  // Droppable setup - ONLY organizational folders can accept drops
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `drop-${folderId}`,
     data: { isFolder: isOrganizational, folderId, refused },
-    disabled: !isOrganizational,
   });
 
   const handleStartEdit = () => {
@@ -279,9 +276,6 @@ export const FolderNodeView = memo(function FolderNodeView({
                       </DropdownMenuItem>
                     </>
                   )}
-                  {/* TODO: Duplicate/Autocomplete — items-tree features not
-                      ported to rowboat yet; Import/Export now live on the tree row itself
-                      (template-level) via TreeViewHeader, not this per-folder menu. */}
                   {!hideArchiveAction && (
                     <>
                       <DropdownMenuSeparator />

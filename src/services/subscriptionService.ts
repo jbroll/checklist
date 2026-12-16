@@ -367,25 +367,6 @@ export async function syncSubscriptionFromBackend(g: Graph): Promise<void> {
   }
 }
 
-/**
- * Record current usage to backend (for analytics)
- */
-export async function recordUsageToBackend(listCount: number): Promise<void> {
-  try {
-    await fetch('/api/billing/usage', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: JSON.stringify({ listCount }),
-    });
-  } catch {
-    // Non-critical, don't log errors
-  }
-}
-
 // ============================================================================
 // Checkout & Portal
 // ============================================================================

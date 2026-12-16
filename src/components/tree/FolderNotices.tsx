@@ -64,13 +64,22 @@ const deleteName = (name: string, n: number) =>
 const discardQuestion = (name: string) =>
   `Discard changes to ${name}? All of your unsaved changes to ${name} go, and it goes back to its last saved version.`;
 
-function droppedText(name: string, columns: string[], reason: string, table: string): string {
+/**
+ * A dropped change is never sent again. The record doesn't say whether this device still has it, so
+ * the text doesn't either. `__row` only marks that the row is gone.
+ */
+function droppedText(
+  name: string,
+  { columns, reason, table }: { columns: string[]; reason: string; table: string },
+): string {
   const what = columns.includes('__created')
     ? `The new item ${name}`
     : columns.includes('__deleted')
       ? `Deleting ${name}`
       : `Your change to ${name}`;
-  return `${what} was given up on: ${refusalText(reason, table)}. It may have been saved anyway.`;
+  const said = `${what} was given up on: ${refusalText(reason, table)}.`;
+  if (columns.every((c) => c === '__deleted' || c === '__row')) return said;
+  return `${said} Your changes to it that weren't saved yet won't be saved and may already be gone from this device.`;
 }
 
 const entryKey = (e: { table: string; id: string; at: number }) => `${e.table}:${e.id}:${e.at}`;
@@ -128,9 +137,7 @@ export function FolderNotices() {
               </li>
             ))}
             {dropped.changes.map((c) => (
-              <li key={`d:${c.table}:${c.id}`}>
-                {droppedText(nameOf(c.table, c.id), c.columns, c.reason, c.table)}
-              </li>
+              <li key={`d:${c.table}:${c.id}`}>{droppedText(nameOf(c.table, c.id), c)}</li>
             ))}
           </ul>
           <Button
