@@ -95,7 +95,7 @@ that sign out mid-way, such as account merge, resume from state saved in `localS
 
 ## Backend (`backend/src/`)
 
-An Express server on one better-sqlite3 database. It holds accounts, share invites and billing.
+An Express server on one better-sqlite3 database. It holds accounts and share invites.
 Folder rows, scope groups and sync live in hosted rowboat, which the client syncs with directly.
 `backend/src/index.ts` wires:
 
@@ -103,7 +103,9 @@ Folder rows, scope groups and sync live in hosted rowboat, which the client sync
   accepts, and the account delete and merge routes (`registerIdentityTables`, `mountAuthRoutes`).
 - `@jbroll/rowboat-sharing`: share invites, accept and grant (`registerShareTables`,
   `mountShareRoutes`). Grants go to hosted rowboat through the remote group backend.
-- `backend/src/billing/`: Stripe client, webhooks, and the `/api/billing/*` routes.
+
+`backend/src/billing/` has the Stripe client, webhooks and `/api/billing/*` routes, but `index.ts`
+doesn't mount them yet (see `docs/BACKLOG.md`).
 
 A folder's `owner_group_id` is its own scope group, minted by hosted rowboat and linked under the
 parent folder's group, or under the user's root group for a top-level folder.
@@ -258,7 +260,7 @@ src/
     └── rowboat.tsx          # rowboat provider + sync loop + anon-claim wiring
 backend/src/
 ├── index.ts              # identity + sharing on one sqlite db
-└── billing/              # Stripe client, webhooks, /api/billing routes
+└── billing/              # Stripe client, webhooks, /api/billing routes (not mounted)
 ```
 
 ## Development workflow
