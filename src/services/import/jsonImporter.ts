@@ -7,10 +7,7 @@
  * are reused when free (remapped on conflict), parent_id links resolve through the remap, and
  * name conflicts are resolved per parent. Exported item ids are always remapped (sessions and
  * `default_items` references follow through the id map); exported session ids are reused when
- * free, remapped only on conflict.
- *
- * Takes the rowboat graph `g` + a `mintGroup`/`createdBy` pair (same contract as
- * `useCheckListHierarchy.addFolder`), and writes plain `FolderRow`s via `folderOps.addFolder`.
+ * free, remapped only on conflict. Each folder gets its own new group.
  */
 
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
@@ -24,8 +21,7 @@ import type {
   ExportedTemplateItem,
   ExportedUserSettings,
 } from '../export/types';
-import { itemsList, sessionsList } from '../folderListHandles';
-import * as folderOps from '../folderOps';
+import { childrenOf, createFolderWithId, findById, newFolderColumns } from '../folderRows';
 import { ensureUserSettings } from '../subscriptionService';
 import { type BaseImportResult, type ItemToImport, importItems } from './baseImporter';
 import type { ImportResult } from './types';
@@ -36,8 +32,6 @@ type Graph = RelationalGraph<typeof schema>;
 export interface JsonImportContext {
   /** Who newly-created folders are attributed to (`created_by`). */
   createdBy: string;
-  /** Mints a fresh owner_group_id for a new folder — same contract as `useCheckListHierarchy`. */
-  mintGroup: (requestKey: string, parentGroupId?: string) => Promise<string>;
   /** Optional parent — new template folders are created under it (root if omitted). */
   parentId?: string | null;
 }
@@ -235,16 +229,10 @@ function siblingNamesFor(
 ): Set<string> {
   const cached = cache.get(parentId);
   if (cached) return cached;
-  const names = new Set<string>();
-  if (parentId === null) {
-    for (const f of folderOps.topLevelFolders(g)) names.add(f.name);
-  } else {
-    // An import-created parent may not be readable back yet on the real IndexedDB graph, so only
-    // seed from the graph for parents that pre-exist; import-created parents get their children
-    // tracked via the set as they are created.
-    const parent = folderOps.findById(g, parentId);
-    if (parent) for (const f of folderOps.childrenOf(g, parentId)) names.add(f.name);
-  }
+  // An import-created parent may not be readable back yet on the real IndexedDB graph. It has no
+  // other children, and the set tracks those this import creates.
+  const readable = parentId === null || findById(g, parentId) !== undefined;
+  const names = new Set(readable ? childrenOf(g, parentId).map((f) => f.name) : []);
   cache.set(parentId, names);
   return names;
 }
@@ -261,11 +249,10 @@ async function importFolders(
   let itemsAdded = 0;
   let sessionsCreated = 0;
 
-  // Exported id -> actual row id / owner group. Kept in-memory: on the real IndexedDB graph a
-  // freshly created row is not immediately readable, so parents/children created within this
-  // import resolve through these maps, never through graph read-backs.
+  // Exported id -> actual row id. Kept in-memory: on the real IndexedDB graph a freshly created row
+  // is not immediately readable, so parents created within this import resolve through this map,
+  // never through graph read-backs.
   const folderIdMap = new Map<string, string>();
-  const folderGroupMap = new Map<string, string>();
   const siblingNames = new Map<string | null, Set<string>>();
 
   for (const exportedFolder of orderFoldersForImport(data.folders)) {
@@ -277,11 +264,8 @@ async function importFolders(
       const parentId =
         typeof exportedParentId === 'string'
           ? (folderIdMap.get(exportedParentId) ??
-            (folderOps.findById(g, exportedParentId) ? exportedParentId : (ctx.parentId ?? null)))
+            (findById(g, exportedParentId) ? exportedParentId : (ctx.parentId ?? null)))
           : (ctx.parentId ?? null);
-      const parentGroupId =
-        (typeof exportedParentId === 'string' ? folderGroupMap.get(exportedParentId) : undefined) ??
-        (parentId ? folderOps.findById(g, parentId)?.owner_group_id : undefined);
 
       const names = siblingNamesFor(g, parentId, siblingNames);
       let finalName = exportedFolder.name;
@@ -306,56 +290,42 @@ async function importFolders(
       // Already used by an earlier folder in this import counts as a conflict too — the graph
       // read-back alone can miss it on the real IndexedDB store (writes propagate async).
       const existing =
-        exportedId && !folderIdMap.has(exportedId) ? folderOps.findById(g, exportedId) : undefined;
+        exportedId && !folderIdMap.has(exportedId) ? findById(g, exportedId) : undefined;
       const id = existing ? generateId() : (exportedId ?? generateId());
-      const ownerGroupId = await ctx.mintGroup(`folder:${id}`, parentGroupId);
-      const now = Date.now();
-      const row = await folderOps.addFolder(g, {
-        id,
-        name: finalName,
-        parentId,
-        type: exportedFolder.type === 'folder' ? 'folder' : 'template-folder',
-        ownerGroupId,
-        createdBy: ctx.createdBy,
-        now,
-      });
-      if (exportedId) {
-        folderIdMap.set(exportedId, row.id);
-        folderGroupMap.set(exportedId, ownerGroupId);
-      }
 
-      // Restore timestamps, archived flag, per-folder settings, and default_items (remapped).
-      const restore: Record<string, unknown> = {
-        created_at: new Date(exportedFolder.createdAt).getTime(),
-        updated_at: new Date(exportedFolder.updatedAt).getTime(),
-      };
-      if (exportedFolder.archived) restore.archived = true;
-      if (exportedFolder.showZoneHeadings !== undefined) {
-        restore.show_zone_headings = exportedFolder.showZoneHeadings;
-      }
-      if (exportedFolder.autocompleteDomain !== undefined) {
-        restore.autocomplete_domain = exportedFolder.autocompleteDomain;
-      }
-      if (exportedFolder.autoCategorizeEnabled !== undefined) {
-        restore.auto_categorize_enabled = exportedFolder.autoCategorizeEnabled;
-      }
       const defaultItems: Record<string, boolean> = {};
       for (const [oldItemId, enabled] of Object.entries(exportedFolder.defaultItems ?? {})) {
         const newItemId = idMap.get(oldItemId);
         if (newItemId) defaultItems[newItemId] = enabled;
       }
-      if (Object.keys(defaultItems).length > 0) restore.default_items = defaultItems;
-      await g.folder.update(row.id, restore);
-
-      const itemHandle = itemsList(g, row.id);
-      for (const item of items) await itemHandle.append(item);
-      const sessionHandle = sessionsList(g, row.id);
-      for (const session of sessions) await sessionHandle.append(session);
+      // v2.0 exports carry no per-folder settings.
+      const defaults = newFolderColumns();
+      await createFolderWithId(g, {
+        id,
+        groupId: crypto.randomUUID(),
+        name: finalName,
+        parentId,
+        author: ctx.createdBy,
+        type: exportedFolder.type === 'folder' ? 'folder' : 'template-folder',
+        items,
+        sessions,
+        default_items: defaultItems,
+        show_zone_headings: exportedFolder.showZoneHeadings ?? defaults.show_zone_headings,
+        autocomplete_domain: exportedFolder.autocompleteDomain ?? defaults.autocomplete_domain,
+        auto_categorize_enabled:
+          exportedFolder.autoCategorizeEnabled ?? defaults.auto_categorize_enabled,
+      });
+      if (exportedId) folderIdMap.set(exportedId, id);
+      await g.folder.update(id, {
+        created_at: new Date(exportedFolder.createdAt).getTime(),
+        updated_at: new Date(exportedFolder.updatedAt).getTime(),
+        ...(exportedFolder.archived ? { archived: true } : {}),
+      });
 
       foldersCreated++;
       itemsAdded += items.length;
       sessionsCreated += sessions.length;
-      folderIds.push(row.id);
+      folderIds.push(id);
 
       if (nameConflict) {
         warnings.push(

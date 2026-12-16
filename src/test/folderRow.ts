@@ -8,6 +8,8 @@ export function makeFolderRow(row: Partial<FolderRow> & { id: string; name: stri
     owner_group_id: 'group-1',
     type: 'template-folder',
     parent_id: null,
+    sort_key: 'V',
+    archived: false,
     created_by: 'user-1',
     created_at: 0,
     updated_at: 0,

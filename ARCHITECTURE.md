@@ -43,9 +43,10 @@ through the rendered `[data-item-id]` rows, so collapsed zones are skipped.
 The schema is authored once in Zod with rowboat's `rb.*` column helpers and shared by frontend and
 backend (`shared/schema.ts`), compiled to a sync manifest via `compileSchema`. Two tables:
 
-- **`Folder`** — `id`, `owner_group_id` (`rb.scope()` — the RBAC scope group that owns the row),
-  `name`, `type`, `parent_id` (`rb.parent('folder')` — self-FK tree), `sharing_mode`, `archived`,
-  `expanded`, `created_by`, `created_at`/`updated_at` (epoch-ms), `show_zone_headings`,
+- **`Folder`** — a rowboat tree table. `folderColumns('folder')` supplies `id`, `owner_group_id`
+  (the folder's own RBAC scope group), `name`, `parent_id` (self-FK tree), `sort_key` (order among
+  siblings), `archived`, `created_by` and `created_at`/`updated_at` (epoch-ms). CheckList adds
+  `type`, `expanded`, `show_zone_headings`,
   `auto_categorize_enabled`, `autocomplete_domain`, `default_items` (`rb.json`), and the two
   template payloads:
   - **`items`** — `rb.ordered(TemplateItem, { key: 'id' })`
@@ -53,6 +54,11 @@ backend (`shared/schema.ts`), compiled to a sync manifest via `compileSchema`. T
 - **`user_settings`** — the per-user singleton (subscription tier/status/cache + view-expansion
   state). Its `id` equals the user's scope group (`= user.id`), which makes it an *identity-keyed
   singleton* (see Anonymous sessions & convergence).
+
+Folders are created, renamed, moved, archived and removed through rowboat's `folderOps(g, 'folder')`.
+Archiving writes the folder's own row only. Readers treat a folder as archived when it or any folder
+above it is (`isArchivedInTree` in `src/services/folderRows.ts`), so unarchiving a folder brings back
+everything under it that was not archived on its own.
 
 `TemplateItem` (category/item tree, `path`-based) and `SessionData` (per-item `itemStates`, view
 mode, counts) are the element schemas of the ordered columns. Read-side parsing lives in
@@ -85,10 +91,11 @@ via `BroadcastChannel`.
 `src/rowboat/provider.tsx` builds the provider with rowboat's `createSyncedRowboat`
 (`@jbroll/rowboat-auth-betterauth-react`, "Synced provider" in its README). The factory owns the
 per-identity IndexedDB store, the anonymous store's Web Lock, the anonymous claim, a sync round
-every 5 s while signed in, the Bearer token minted at `/api/auth/token`, and the group mint.
+every 5 s while signed in, and the Bearer token minted at `/api/auth/token`.
 CheckList passes it the schema, the sync base, the schema lock's version as `appVersion`, and
 `provision` (`src/rowboat/provision.ts`), which does the account-init work described under
-Adopt below. The factory remembers the last signed-in author under `checklist-last-author`, so a
+Adopt below. The local store is named `checklist-folders`. The older `checklist` store predates the
+tree table and is neither read nor deleted. The factory remembers the last signed-in author under `checklist-last-author`, so a
 start with no network opens that account's store. Any change from a signed-in account to another
 account or to signed out reloads the page, so nothing of the old account stays in memory; flows
 that sign out mid-way, such as account merge, resume from state saved in `localStorage`.
@@ -107,16 +114,14 @@ Folder rows, scope groups and sync live in hosted rowboat, which the client sync
 `backend/src/billing/` has the Stripe client, webhooks and `/api/billing/*` routes, but `index.ts`
 doesn't mount them yet (see `docs/BACKLOG.md`).
 
-A folder's `owner_group_id` is its own scope group, minted by hosted rowboat and linked under the
-parent folder's group, or under the user's root group for a top-level folder.
+A folder's `owner_group_id` is its own scope group. The client picks the group id, a new UUID, when
+it creates the row, with or without a network. The push that carries the row makes the group on
+hosted rowboat and links it under the parent folder's group, or under the user's root group for a
+top-level folder. Moving a folder relinks its group. Until that first push a new folder can't be
+shared, because its group doesn't exist on the server.
 
-Every mint at hosted rowboat's `POST <sync base>/groups` sends a `requestKey`, and rowboat answers
-a repeated key with the group its first mint made. `mintGroup(requestKey, parentGroupId?)` takes the
-key from its caller, never a default: a new folder (tree, JSON and text import) keys on its new row
-id (`folder:<id>`) and the first-run seed on `seed:<identity>`, so a retried mint reuses the group
-it already made. The
-anonymous claim's `mintScope(anonScope, requestKey)` sends the key rowboat's claim gives it, which
-stays the same across a lost reply and a resume.
+The first-run seed derives its group id from the account id (`seedGroupId`), as it does its row id,
+so two devices that both seed before syncing create the same folder in the same group.
 
 > **Hosted rowboat (StaaS).** CheckList runs against a hosted `@jbroll/rowboat-server`, which owns
 > sync, storage, RBAC and group management; CheckList keeps branded auth, billing and JWT issuance.
@@ -134,9 +139,8 @@ stays the same across a lost reply and a resume.
 Anonymous users get a local, never-synced store scoped to `ANON_IDENTITY`. On sign-in,
 `useAnonClaim` **adopts** that store into the authenticated account's scope (`adoptAnonStore`,
 crash-resume-safe), and the provider remounts on the identity flip (`key = identity`). Each
-anonymous folder's local group is replaced by a newly minted server group (`mintScope`), because
-folders in the root group could not be shared: the sharing server refuses invites to a root group,
-which holds every private row.
+folder keeps the group id it was created with, and the account's next push makes those groups on the
+server.
 
 The anonymous store opens only under a shared Web Lock named after it. The provider renders nothing
 until the lock is granted and the store is ready, and gives the lock back after closing the store

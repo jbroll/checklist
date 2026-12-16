@@ -16,7 +16,7 @@
  * (`toDatedItem`/`toDatedSession`) before those run. NO FALLBACKS for a missing date.
  */
 
-import type { RelationalGraph } from '@jbroll/rowboat-schema';
+import { compareFolders, type RelationalGraph } from '@jbroll/rowboat-schema';
 import packageJson from '../../../package.json';
 import { generateSessionName } from '../../lib/utils';
 import type { FolderRow, SessionData, schema, TemplateItem } from '../../schema/folder';
@@ -92,7 +92,11 @@ function toDatedSession(session: SessionData): DatedSession {
  * are emitted as roots.
  */
 function collectFolders(g: Graph): FolderRow[] {
-  const rows = g.folder.all().map((node) => parseFolderRow(node.$data));
+  // Siblings go out in order: the import places each folder after the ones before it.
+  const rows = g.folder
+    .all()
+    .map((node) => parseFolderRow(node.$data))
+    .sort(compareFolders);
   const childrenByParent = new Map<string | null, FolderRow[]>();
   for (const row of rows) {
     const bucket = childrenByParent.get(row.parent_id);

@@ -16,8 +16,8 @@ import { expect, type Page } from '@playwright/test';
 
 /**
  * Resolves once a successful sync push carries the folder. Call before createFolder: the row
- * rides the 5s background sync, and a page closed before that push leaves an invitee with
- * access to an empty group.
+ * rides the 5s background sync, and the push is what makes its group, so nobody can share the
+ * folder before it.
  */
 export function waitForFolderPush(page: Page, folderName: string): Promise<unknown> {
   return page.waitForResponse(

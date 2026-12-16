@@ -3,8 +3,7 @@
  *
  * NOTE (scope): `importSessionFromCsvFile` / session-CSV import is REMOVED — dead code that was
  * never wired into `ImportDialog`/`useImportDialog` even pre-port. Its old test coverage is
- * dropped, not preserved. New template creation goes through `folderOps.addFolder` +
- * `folderOps.generateUniqueName` instead of the old `checklistFolderFactory`.
+ * dropped, not preserved.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -12,7 +11,7 @@ import type { FolderRow, TemplateItem } from '@/schema/folder';
 import { parseFolderRow } from '@/schema/folderData';
 import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
-import * as folderOps from '../folderOps';
+import { childrenOf } from '../folderRows';
 import {
   importAsNewTemplate,
   importFromFile,
@@ -55,7 +54,6 @@ function itemsOf(g: Graph, id: string): TemplateItem[] {
 function ctx(overrides: Partial<JsonImportContext> = {}): JsonImportContext {
   return {
     createdBy: 'user-1',
-    mintGroup: async () => 'group-new',
     ...overrides,
   };
 }
@@ -234,7 +232,7 @@ Item2
       const result = await importAsNewTemplate(g, file, undefined, 'txt', ctx());
 
       expect(result.success).toBe(true);
-      const created = folderOps.topLevelFolders(g);
+      const created = childrenOf(g, null);
       expect(created).toHaveLength(1);
       expect(created[0].name).toBe('My Custom List');
     });
@@ -250,7 +248,7 @@ Item1
 
       await importAsNewTemplate(g, file, 'Explicit Name', 'txt', ctx());
 
-      const created = folderOps.topLevelFolders(g);
+      const created = childrenOf(g, null);
       expect(created[0].name).toBe('Explicit Name');
     });
 
@@ -264,7 +262,7 @@ Item2
 
       await importAsNewTemplate(g, file, undefined, 'txt', ctx());
 
-      const created = folderOps.topLevelFolders(g);
+      const created = childrenOf(g, null);
       expect(created[0].name).toBe('my-shopping-list');
     });
 
@@ -277,7 +275,7 @@ Item2,Cat2`;
 
       await importAsNewTemplate(g, file, undefined, 'csv', ctx());
 
-      const created = folderOps.topLevelFolders(g);
+      const created = childrenOf(g, null);
       expect(created[0].name).toBe('data');
     });
 
@@ -288,7 +286,7 @@ Item2,Cat2`;
       const result = await importAsNewTemplate(g, file, undefined, 'txt', ctx());
 
       expect(result.success).toBe(true);
-      const created = folderOps.topLevelFolders(g).find((f) => f.id !== 't1');
+      const created = childrenOf(g, null).find((f) => f.id !== 't1');
       expect(created?.name).toBe('my-list (2)');
     });
 
@@ -300,7 +298,7 @@ Item2,Cat2`;
 
       expect(result.success).toBe(false);
       expect(result.errors[0]).toContain('Invalid file type');
-      expect(folderOps.topLevelFolders(g)).toHaveLength(0);
+      expect(childrenOf(g, null)).toHaveLength(0);
     });
 
     it('cleans up the created template if the import yields zero items and errors', async () => {
@@ -311,7 +309,7 @@ Item2,Cat2`;
       const result = await importAsNewTemplate(g, file, 'Empty', 'csv', ctx());
 
       expect(result.success).toBe(false);
-      expect(folderOps.topLevelFolders(g)).toHaveLength(0);
+      expect(childrenOf(g, null)).toHaveLength(0);
     });
 
     it('succeeds with 0 items imported for a single-line TXT file (no error)', async () => {
@@ -332,7 +330,7 @@ Item2,Cat2`;
 
       expect(result.success).toBe(true);
       expect(result.stats.itemsAdded).toBe(4);
-      const created = folderOps.topLevelFolders(g)[0];
+      const created = childrenOf(g, null)[0];
       const items = itemsOf(g, created.id);
       const defaults = folderOf(g, created.id).default_items;
       expect(Object.keys(defaults)).toHaveLength(4);
@@ -349,7 +347,7 @@ Item2,Cat2`;
       const result = await importAsNewTemplate(g, file, 'Groceries', 'txt', ctx());
 
       expect(result.success).toBe(true);
-      const created = folderOps.topLevelFolders(g)[0];
+      const created = childrenOf(g, null)[0];
       const items = itemsOf(g, created.id);
       // 3 items total: 1 category (Dairy) + 2 items (Butter, Milk)
       expect(items).toHaveLength(3);
@@ -381,7 +379,7 @@ Item2,Cat2`;
 
       await importAsNewTemplate(g, file, 'Test', 'txt', ctx(), { autoCategorize: true });
 
-      const created = folderOps.topLevelFolders(g)[0];
+      const created = childrenOf(g, null)[0];
       expect(created.auto_categorize_enabled).toBe(true);
     });
 
@@ -391,7 +389,7 @@ Item2,Cat2`;
 
       await importAsNewTemplate(g, file, 'Child', 'txt', ctx({ parentId: 'parent-1' }));
 
-      const created = folderOps.childrenOf(g, 'parent-1');
+      const created = childrenOf(g, 'parent-1');
       expect(created).toHaveLength(1);
       expect(created[0].name).toBe('Child');
     });

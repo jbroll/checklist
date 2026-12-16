@@ -1,43 +1,23 @@
 /**
- * useCheckListHierarchy - CheckList folder hierarchy hook, on the rowboat graph.
- *
- * Thin React wrapper around `src/services/folderOps.ts` (the headless, unit-tested
- * operations) — this file only adds the reactive subscription (`useRowboat`/`useSelect`)
- * and id generation.
- *
- * Group minting (owner_group_id for a new folder) is NOT this hook's job — it is injected
- * via `mintGroup` so this file never talks to a server. Calling `addFolder` without a
- * `mintGroup` configured is a hard error (NO FALLBACKS — there is no silent local-only
- * group).
+ * useCheckListHierarchy - CheckList folder hierarchy hook: Rowboat's `folderOps` bound to the
+ * graph, plus reactive reads of the folder table.
  */
+import { folderOps } from '@jbroll/rowboat-schema';
 import { useCallback, useMemo } from 'react';
 import { useRowboat, useSelect } from '@/rowboat';
 import type { FolderRow } from '@/schema/folder';
 import { parseFolderRow } from '@/schema/folderData';
 import {
-  childrenOf,
-  addFolder as opAddFolder,
-  deleteNode as opDeleteNode,
-  findById as opFindById,
-  generateUniqueName as opGenerateUniqueName,
-  moveNode as opMoveNode,
-  renameNode as opRenameNode,
-  setArchived,
-  topLevelFolders,
-} from '@/services/folderOps';
+  createFolder,
+  childrenOf as readChildrenOf,
+  findById as readFolder,
+} from '@/services/folderRows';
 
 export interface UseCheckListHierarchyOptions {
   /** Whether to include archived folders in `folders`. */
   showArchived?: boolean;
   /** Who new folders are attributed to (`created_by`). */
   createdBy: string;
-  /**
-   * Mints a fresh owner_group_id for a new folder, given its parent's group id (or
-   * `undefined` for a top-level folder). Wired to the backend folder-group route in a
-   * later task. Required to call `addFolder` — omitting it is a hard error, not a
-   * silent local-only group (NO FALLBACKS).
-   */
-  mintGroup?: (requestKey: string, parentGroupId?: string) => Promise<string>;
 }
 
 export interface UseCheckListHierarchyResult {
@@ -45,17 +25,16 @@ export interface UseCheckListHierarchyResult {
   folders: FolderRow[];
   /** Top-level folders, including archived. */
   allFolders: FolderRow[];
-  addFolder: (name: string, parentId: string | null, type: string) => Promise<FolderRow>;
+  /** Resolves to the new folder's id. */
+  addFolder: (name: string, parentId: string | null, type: string) => Promise<string>;
   renameNode: (id: string, name: string) => Promise<void>;
+  /** Writes this row alone: what is under it is hidden with it. */
   archiveNode: (id: string) => Promise<void>;
   unarchiveNode: (id: string) => Promise<void>;
   deleteNode: (id: string) => Promise<void>;
+  /** Puts the folder last among its new siblings. */
   moveNode: (id: string, newParentId: string | null) => Promise<void>;
-  /**
-   * The rowboat `Folder` table has no sibling-ordering column yet, so this reparents
-   * exactly like `moveNode` and ignores `index` — sibling order is not modeled in this
-   * slice. Kept as a separate name so call sites don't need to change yet.
-   */
+  /** `index` counts the new siblings without the moved folder, archived ones included. */
   moveNodeToIndex: (id: string, newParentId: string | null, index: number) => Promise<void>;
   generateUniqueName: (baseName: string, parentId: string | null) => string;
   findById: (id: string) => FolderRow | undefined;
@@ -66,10 +45,11 @@ export interface UseCheckListHierarchyResult {
 export function useCheckListHierarchy(
   options: UseCheckListHierarchyOptions,
 ): UseCheckListHierarchyResult {
-  const { showArchived = false, createdBy, mintGroup } = options;
+  const { showArchived = false, createdBy } = options;
   const g = useRowboat();
+  const ops = useMemo(() => folderOps(g, 'folder'), [g]);
 
-  const allFolders = useSelect(() => topLevelFolders(g), arraysEqualById);
+  const allFolders = useSelect(() => readChildrenOf(g, null), arraysEqualById);
   const folders = useMemo(
     () => (showArchived ? allFolders : allFolders.filter((f) => !f.archived)),
     [allFolders, showArchived],
@@ -85,54 +65,35 @@ export function useCheckListHierarchy(
   );
 
   const addFolder = useCallback(
-    async (name: string, parentId: string | null, type: string): Promise<FolderRow> => {
-      if (!mintGroup) {
-        throw new Error('useCheckListHierarchy.addFolder: no mintGroup configured');
-      }
-      const parentGroupId = parentId ? opFindById(g, parentId)?.owner_group_id : undefined;
-      const id = crypto.randomUUID();
-      const ownerGroupId = await mintGroup(`folder:${id}`, parentGroupId);
-      return opAddFolder(g, {
-        id,
-        name,
-        parentId,
-        type,
-        ownerGroupId,
-        createdBy,
-        now: Date.now(),
-      });
-    },
-    [g, mintGroup, createdBy],
+    (name: string, parentId: string | null, type: string) =>
+      createFolder(g, { name, parentId, type, author: createdBy }),
+    [g, createdBy],
   );
 
-  const renameNode = useCallback(
-    (id: string, name: string) => opRenameNode(g, id, name, Date.now()),
-    [g],
-  );
-
-  const archiveNode = useCallback((id: string) => setArchived(g, id, true, Date.now()), [g]);
-  const unarchiveNode = useCallback((id: string) => setArchived(g, id, false, Date.now()), [g]);
-
-  const deleteNode = useCallback((id: string) => opDeleteNode(g, id), [g]);
-
+  const renameNode = ops.rename;
+  const archiveNode = useCallback((id: string) => ops.setArchived(id, true), [ops]);
+  const unarchiveNode = useCallback((id: string) => ops.setArchived(id, false), [ops]);
+  const deleteNode = ops.remove;
   const moveNode = useCallback(
-    (id: string, newParentId: string | null) => opMoveNode(g, id, newParentId, Date.now()),
-    [g],
+    (id: string, newParentId: string | null) => ops.move(id, newParentId),
+    [ops],
   );
 
   const moveNodeToIndex = useCallback(
-    (id: string, newParentId: string | null, _index: number) =>
-      opMoveNode(g, id, newParentId, Date.now()),
-    [g],
+    (id: string, newParentId: string | null, index: number) => {
+      const siblings = readChildrenOf(g, newParentId).filter((f) => f.id !== id);
+      return ops.move(id, newParentId, siblings[index]?.id);
+    },
+    [g, ops],
   );
 
   const generateUniqueName = useCallback(
-    (baseName: string, parentId: string | null) => opGenerateUniqueName(g, baseName, parentId),
-    [g],
+    (baseName: string, parentId: string | null) => ops.uniqueName(parentId, baseName),
+    [ops],
   );
 
-  const findById = useCallback((id: string) => opFindById(g, id), [g]);
-  const childrenOfCb = useCallback((parentId: string | null) => childrenOf(g, parentId), [g]);
+  const findById = useCallback((id: string) => readFolder(g, id), [g]);
+  const childrenOf = useCallback((parentId: string | null) => readChildrenOf(g, parentId), [g]);
 
   const getAllTemplateFolders = useCallback(() => templateFolders, [templateFolders]);
   return {
@@ -147,7 +108,7 @@ export function useCheckListHierarchy(
     moveNodeToIndex,
     generateUniqueName,
     findById,
-    childrenOf: childrenOfCb,
+    childrenOf,
     getAllTemplateFolders,
   };
 }
@@ -176,7 +137,7 @@ export function arraysEqualById(a: FolderRow[], b: FolderRow[]): boolean {
       x.name !== y.name ||
       x.type !== y.type ||
       x.parent_id !== y.parent_id ||
-      x.sharing_mode !== y.sharing_mode ||
+      x.sort_key !== y.sort_key ||
       x.archived !== y.archived ||
       x.expanded !== y.expanded ||
       x.created_by !== y.created_by ||

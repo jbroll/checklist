@@ -51,10 +51,10 @@ test.describe('Invite closed loop', () => {
     await waitForHomeReady(page);
     const pushed = waitForFolderPush(page, FOLDER);
     await createFolder(page, FOLDER);
+    await pushed;
     await openShareDialog(page, FOLDER);
     shareUrl = await generateInvite(page, TEST_ACCOUNTS.recipient.email, 'writer');
     expect(shareUrl).toContain('/invite/');
-    await pushed;
   });
 
   test('recipient sees the real validated invite details', async ({ browser }) => {
@@ -119,7 +119,9 @@ test.describe('Invite closed loop', () => {
   test('revoked invite shows an error to the recipient', async ({ page }) => {
     await page.goto('/');
     await waitForHomeReady(page);
+    const pushed = waitForFolderPush(page, REVOKE_FOLDER);
     await createFolder(page, REVOKE_FOLDER);
+    await pushed;
     await openShareDialog(page, REVOKE_FOLDER);
     revokeUrl = await generateInvite(page, TEST_ACCOUNTS.recipient.email, 'reader');
     await revokeInvite(page, TEST_ACCOUNTS.recipient.email);

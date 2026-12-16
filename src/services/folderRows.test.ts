@@ -3,9 +3,19 @@ import type { FolderRow } from '@/schema/folder';
 import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { exportToJson } from './export/exportService';
-import { isArchivedInTree, newFolderColumns } from './folderRows';
+import {
+  childrenOf,
+  createFolder,
+  createFolderWithId,
+  findById,
+  isArchivedInTree,
+  newFolderColumns,
+  seedGroupId,
+} from './folderRows';
 import { countUserLists } from './subscriptionService';
 import { getAllTemplates } from './templateService';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const folder = (id: string, parent_id: string | null, extra: Partial<FolderRow> = {}) =>
   makeFolderRow({ id, name: id, type: 'folder', parent_id, ...extra });
@@ -15,6 +25,68 @@ const list = (id: string, parent_id: string | null, extra: Partial<FolderRow> = 
 describe('newFolderColumns', () => {
   it('gives each row its own lists', () => {
     expect(newFolderColumns().items).not.toBe(newFolderColumns().items);
+  });
+});
+
+describe('seedGroupId', () => {
+  it('makes one lowercase UUID per account', async () => {
+    const id = await seedGroupId('user-1');
+    expect(id).toMatch(UUID);
+    expect(await seedGroupId('user-1')).toBe(id);
+    expect(await seedGroupId('user-2')).not.toBe(id);
+  });
+});
+
+describe('createFolderWithId', () => {
+  const row = (id: string, parentId: string | null) => ({
+    id,
+    groupId: `group-${id}`,
+    name: id,
+    parentId,
+    author: 'user-1',
+    type: 'folder',
+  });
+
+  it('writes the given ids and columns, and sorts last among its siblings', async () => {
+    const g = makeGraph();
+    await createFolderWithId(g, row('z', null));
+    const made = await createFolder(g, {
+      name: 'made',
+      parentId: null,
+      author: 'user-1',
+      type: 'folder',
+    });
+    await createFolderWithId(g, { ...row('a', null), show_zone_headings: true });
+
+    expect(childrenOf(g, null).map((f) => f.id)).toEqual(['z', made, 'a']);
+    expect(findById(g, 'a')).toMatchObject({
+      owner_group_id: 'group-a',
+      created_by: 'user-1',
+      archived: false,
+      show_zone_headings: true,
+    });
+  });
+
+  it('rejects a missing parent', async () => {
+    await expect(createFolderWithId(makeGraph(), row('a', 'gone'))).rejects.toThrow(
+      'folder gone not found',
+    );
+  });
+});
+
+describe('childrenOf', () => {
+  it('lists siblings by sort_key, not by creation', () => {
+    const g = makeGraph({
+      folder: [
+        list('second', null, { sort_key: 'm', created_at: 1 }),
+        list('first', null, { sort_key: 'c', created_at: 2 }),
+      ],
+    });
+    expect(childrenOf(g, null).map((f) => f.id)).toEqual(['first', 'second']);
+  });
+
+  it('throws for a missing parent', () => {
+    expect(() => childrenOf(makeGraph(), 'gone')).toThrow('folder gone not found');
   });
 });
 

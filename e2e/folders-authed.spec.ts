@@ -4,8 +4,8 @@
  * creates a folder as that authenticated user, reloads, and asserts the folder persisted —
  * i.e. it round-tripped through the rowboat backend (server-synced), not just localStorage.
  *
- * Since the C+D cutover that round-trip is CROSS-ORIGIN: the browser mints its scope group at
- * hosted rowboat's <base>/groups and syncs to <base>/{sync,pull} under a Bearer JWT, with the
+ * Since the C+D cutover that round-trip is CROSS-ORIGIN: the browser syncs to hosted
+ * rowboat's <base>/{sync,pull} under a Bearer JWT, with the
  * CheckList backend serving no data plane at all. The assertions at the end are what make this a
  * cutover test rather than a persistence test — a regression that quietly re-homed sync on
  * CheckList's own origin would still persist the folder, and would still pass without them.

@@ -41,7 +41,7 @@ export function AppContainer({
   onDeleteAccount,
   isAuthenticated,
 }: AppContainerProps) {
-  const { author, mintGroup } = usePort();
+  const { author } = usePort();
   const g = useRowboat();
   const { dialogs, openDialog, setDialogOpen } = useDialogManager();
   const { selectedTemplateId, selectedFolderId, selectTemplate, selectFolder, clearSelection } =
@@ -55,7 +55,6 @@ export function AppContainer({
 
   const { addFolder, findById, getAllTemplateFolders } = useCheckListHierarchy({
     createdBy: author ?? 'anon',
-    mintGroup,
   });
 
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);

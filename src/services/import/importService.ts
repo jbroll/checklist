@@ -10,10 +10,10 @@
  * format never nests organizational folders, so import doesn't need to either).
  */
 
-import type { RelationalGraph } from '@jbroll/rowboat-schema';
+import { folderOps, type RelationalGraph } from '@jbroll/rowboat-schema';
 import type { schema } from '../../schema/folder';
 import { readFileAsText } from '../../utils/fileUpload';
-import * as folderOps from '../folderOps';
+import { createFolder, findById } from '../folderRows';
 import { type CsvImportResult, importItemsFromCsv } from './csvImporter';
 import { MAX_FILE_SIZE_MB, validateImportFile } from './importValidator';
 import { importItemsFromJson, importJson, type JsonImportContext } from './jsonImporter';
@@ -203,37 +203,31 @@ export async function importAsNewTemplate(
   }
 
   const parentId = ctx.parentId ?? null;
-  const parentGroupId = parentId ? folderOps.findById(g, parentId)?.owner_group_id : undefined;
-  const id = crypto.randomUUID();
-  const ownerGroupId = await ctx.mintGroup(`folder:${id}`, parentGroupId);
-  const now = Date.now();
-  const newTemplate = await folderOps.addFolder(g, {
-    id,
-    name: folderOps.generateUniqueName(g, finalTemplateName, parentId),
+  const folders = folderOps(g, 'folder');
+  const templateId = await createFolder(g, {
+    name: folders.uniqueName(parentId, finalTemplateName),
     parentId,
     type: 'template-folder',
-    ownerGroupId,
-    createdBy: ctx.createdBy,
-    now,
+    author: ctx.createdBy,
   });
 
   if (options.autoCategorize) {
-    await g.folder.update(newTemplate.id, { auto_categorize_enabled: true });
+    await g.folder.update(templateId, { auto_categorize_enabled: true });
   }
 
   const importResult =
     fileType === 'txt'
-      ? await importItemsFromText(g, newTemplate.id, content)
-      : await importItemsFromCsv(g, newTemplate.id, content);
+      ? await importItemsFromText(g, templateId, content)
+      : await importItemsFromCsv(g, templateId, content);
 
   // Check if import succeeded - if not, clean up the empty template we created.
   if (importResult.errors.length > 0 && importResult.imported === 0) {
-    await folderOps.deleteNode(g, newTemplate.id);
+    await folders.remove(templateId);
     return createErrorResult(importResult.errors[0]);
   }
 
   // Set all imported items as default items so they're selected when opening the list.
-  const created = folderOps.findById(g, newTemplate.id);
+  const created = findById(g, templateId);
   if (created && created.items.length > 0) {
     const defaultItems: Record<string, boolean> = {};
     for (const item of created.items) {
@@ -242,7 +236,7 @@ export async function importAsNewTemplate(
       }
     }
     if (Object.keys(defaultItems).length > 0) {
-      await g.folder.update(newTemplate.id, { default_items: defaultItems });
+      await g.folder.update(templateId, { default_items: defaultItems });
     }
   }
 

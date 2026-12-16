@@ -44,7 +44,6 @@ function ctx(over: Partial<ProvisionContext>): ProvisionContext {
     db: store(),
     identity: ANON_IDENTITY,
     author: null,
-    mintGroup: vi.fn(async () => 'minted'),
     ...over,
   };
 }
@@ -63,12 +62,10 @@ describe('provision', () => {
   });
 
   it('seeds Quick Errands for a signed-in account that never held a folder', async () => {
-    const mintGroup = vi.fn(async () => 'g1');
-    await provision(ctx({ identity: 'u1', author: 'u1', mintGroup }));
+    await provision(ctx({ identity: 'u1', author: 'u1' }));
 
     expect(h.ensureUserSettings).toHaveBeenCalledWith({}, 'u1', 'u1');
-    expect(mintGroup).toHaveBeenCalledWith('seed:u1');
-    expect(h.seedDefaultFolders).toHaveBeenCalledWith({}, 'g1', 'u1', false);
+    expect(h.seedDefaultFolders).toHaveBeenCalledWith({}, 'u1', false);
     expect(h.runCleanupIfNeeded).toHaveBeenCalled();
     expect(h.syncSubscriptionFromBackend).toHaveBeenCalled();
   });

@@ -1,9 +1,8 @@
 /**
  * Unit tests for JSON import functionality (rowboat port, slice-2).
  *
- * `importJson(g, jsonString, ctx)` creates new top-level `template-folder` rows via
- * `folderOps.addFolder` — `ExportedData.folders` is FLAT, so no folder-tree recursion is
- * involved. `importItemsFromJson(g, templateId, jsonString)` imports items into an existing
+ * `importJson(g, jsonString, ctx)` creates folder rows from the flat `ExportedData.folders`.
+ * `importItemsFromJson(g, templateId, jsonString)` imports items into an existing
  * template via `importItems` (see `baseImporter.test.ts`).
  */
 
@@ -15,7 +14,7 @@ import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { PATH_SEPARATOR } from '../../utils/pathUtils';
 import type { ExportedData, ExportedFolder, ExportedTemplateItem } from '../export/types';
-import * as folderOps from '../folderOps';
+import { childrenOf, findById } from '../folderRows';
 import { importItemsFromJson, importJson, type JsonImportContext } from './jsonImporter';
 
 type Graph = ReturnType<typeof makeGraph>;
@@ -46,16 +45,15 @@ function itemsOf(g: Graph, id: string): TemplateItem[] {
 
 /** Read a folder row, failing the test loudly if it is missing. */
 function requireFolderRow(g: Graph, id: string): FolderRow {
-  const row = folderOps.findById(g, id);
+  const row = findById(g, id);
   if (!row) throw new Error(`folder ${id} not found after import`);
   return row;
 }
 
-/** Default group-minting/attribution context for `importJson`. */
+/** Default attribution context for `importJson`. */
 function ctx(overrides: Partial<JsonImportContext> = {}): JsonImportContext {
   return {
     createdBy: 'user-1',
-    mintGroup: async () => 'group-new',
     ...overrides,
   };
 }
@@ -116,7 +114,7 @@ describe('jsonImporter', () => {
 
       expect(result.success).toBe(true);
       expect(result.stats.foldersCreated).toBe(1);
-      const created = folderOps.topLevelFolders(g);
+      const created = childrenOf(g, null);
       expect(created).toHaveLength(1);
       expect(created[0].name).toBe('Groceries');
       expect(created[0].type).toBe('template-folder');
@@ -256,7 +254,7 @@ describe('jsonImporter', () => {
 
       expect(result.success).toBe(true);
       const folderId = result.data?.folderIds?.[0] as string;
-      expect(folderOps.findById(g, folderId)?.parent_id).toBe('parent-1');
+      expect(findById(g, folderId)?.parent_id).toBe('parent-1');
     });
 
     it('renames on name conflict with existing sibling and warns', async () => {
@@ -281,7 +279,7 @@ describe('jsonImporter', () => {
 
       expect(result.success).toBe(true);
       const folderId = result.data?.folderIds?.[0] as string;
-      expect(folderOps.findById(g, folderId)?.name).toBe('Groceries (1)');
+      expect(findById(g, folderId)?.name).toBe('Groceries (1)');
       expect(result.warnings.some((w) => w.includes('name conflict'))).toBe(true);
     });
 
@@ -526,9 +524,9 @@ describe('jsonImporter', () => {
 
       expect(result.success).toBe(true);
       expect(result.stats.foldersCreated).toBe(3);
-      expect(folderOps.findById(g, 'org-1')?.type).toBe('folder');
-      expect(folderOps.findById(g, 'tpl-1')?.parent_id).toBe('org-1');
-      expect(folderOps.findById(g, 'tpl-2')?.parent_id).toBe('org-1');
+      expect(findById(g, 'org-1')?.type).toBe('folder');
+      expect(findById(g, 'tpl-1')?.parent_id).toBe('org-1');
+      expect(findById(g, 'tpl-2')?.parent_id).toBe('org-1');
     });
 
     it('remaps a conflicting exported folder id but keeps children attached', async () => {
@@ -544,10 +542,29 @@ describe('jsonImporter', () => {
       const ids = result.data?.folderIds ?? [];
       const orgId = ids[0];
       expect(orgId).not.toBe('org-1'); // conflicting id → remapped
-      expect(folderOps.findById(g, orgId)?.name).toBe('Home');
+      expect(findById(g, orgId)?.name).toBe('Home');
       // tpl-1 was free → id reused, parent resolves through the remap
       expect(ids[1]).toBe('tpl-1');
-      expect(folderOps.findById(g, 'tpl-1')?.parent_id).toBe(orgId);
+      expect(findById(g, 'tpl-1')?.parent_id).toBe(orgId);
+    });
+
+    it('gives each folder its own new group, keeps the file order and restores its dates', async () => {
+      const exportData = v21([
+        v21Folder('z', 'First', 'folder', null),
+        v21Folder('z-child', 'Child', 'template-folder', 'z'),
+        v21Folder('a', 'Second', 'template-folder', null),
+      ]);
+
+      const g = graphWith(templateFolder('here', 'Already here'));
+      await importJson(g, JSON.stringify(exportData), ctx());
+
+      const groups = ['here', 'z', 'z-child', 'a'].map((id) => requireFolderRow(g, id));
+      expect(new Set(groups.map((f) => f.owner_group_id)).size).toBe(4);
+      expect(childrenOf(g, null).map((f) => f.name)).toEqual(['Already here', 'First', 'Second']);
+      expect(requireFolderRow(g, 'a')).toMatchObject({
+        created_at: Date.parse(NOV_1_ISO),
+        updated_at: Date.parse(NOV_1_ISO),
+      });
     });
 
     it('preserves archived flags', async () => {
@@ -559,7 +576,7 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      expect(folderOps.findById(g, 't1')?.archived).toBe(true);
+      expect(findById(g, 't1')?.archived).toBe(true);
     });
 
     it('restores item notes', async () => {
@@ -753,10 +770,10 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      expect(folderOps.findById(g, 'a-1')?.name).toBe('Groceries');
-      expect(folderOps.findById(g, 'a-2')?.name).toBe('Groceries');
-      expect(folderOps.findById(g, 'a-1')?.parent_id).toBe('org-1');
-      expect(folderOps.findById(g, 'a-2')?.parent_id).toBe('org-2');
+      expect(findById(g, 'a-1')?.name).toBe('Groceries');
+      expect(findById(g, 'a-2')?.name).toBe('Groceries');
+      expect(findById(g, 'a-1')?.parent_id).toBe('org-1');
+      expect(findById(g, 'a-2')?.parent_id).toBe('org-2');
     });
   });
 });

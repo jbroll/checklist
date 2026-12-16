@@ -223,7 +223,7 @@ groups nested under that root.
 ### What CheckList keeps / drops
 - **Keeps:** BetterAuth (branded OAuth) + JWT plugin; billing; client-side account-merge data adoption
   (`adopt.ts`) and anon-claim (local until login, then adopt + sync); client-side seeding
-  (`seedDefaultFolders`, now minting groups via rowboat's group endpoint).
+  (`seedDefaultFolders`).
 - **Drops (moves to rowboat):** `mountSyncRoutes`, `registerSyncTable`, `createRbacAuth`,
   `createScopeGroup`, `mountShareRoutes`, `registerShareTables`. Schema is registered via rowboat's
   management API (`POST /v1/databases` + `/schema`) instead of `registerSyncTable` at boot — and gains
@@ -311,7 +311,7 @@ manual step.
 
 ### Sub-projects C+D — data-plane cutover (landed)
 
-The browser now syncs and mints scope groups **directly against hosted rowboat**, cross-origin and
+The browser now syncs **directly against hosted rowboat**, cross-origin and
 cookie-free, carrying a short-lived BetterAuth JWT as `Authorization: Bearer`. CheckList's backend
 serves no data plane at all: `mountSyncRoutes`, `registerSyncTable`, `createRbacAuth` and the local
 `POST /api/folders/group` mint are deleted, and `@jbroll/rowboat-backend` is off its dependency list.
@@ -321,7 +321,7 @@ Two env vars carry the tenant, both produced by `npm run provision:local` / `pro
 
 | Var | Consumer | Value |
 |---|---|---|
-| `VITE_ROWBOAT_SYNC_BASE` | frontend (build-time) | `<rowboatUrl>/db/<databaseId>/api/sync` — `syncWithServer` appends `/sync` and `/pull`; the mint is `/groups` |
+| `VITE_ROWBOAT_SYNC_BASE` | frontend (build-time) | `<rowboatUrl>/db/<databaseId>/api/sync` — `syncWithServer` appends `/sync` and `/pull` |
 | `ROWBOAT_DATABASE_ID` | backend (runtime) | `<databaseId>`, which is the JWT `audience` |
 
 In dev nothing is set by hand: `dev:rowboat` boots the local server, provisions the tenant, and writes

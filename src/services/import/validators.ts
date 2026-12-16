@@ -7,7 +7,7 @@
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import type { schema } from '../../schema/folder';
 import type { ExportedData, ExportedFolder } from '../export/types';
-import * as folderOps from '../folderOps';
+import { childrenOf } from '../folderRows';
 import type { ValidationResult } from './types';
 
 type Graph = RelationalGraph<typeof schema>;
@@ -85,7 +85,7 @@ export function validateJsonData(g: Graph, data: unknown): ValidationResult {
   } else if (!Array.isArray(exportData.folders)) {
     errors.push('Field "folders" must be an array');
   } else {
-    const existingNames = new Set(folderOps.childrenOf(g, null).map((f) => f.name.trim()));
+    const existingNames = new Set(childrenOf(g, null).map((f) => f.name.trim()));
 
     // Validate each folder
     for (let i = 0; i < exportData.folders.length; i++) {

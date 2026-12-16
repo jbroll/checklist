@@ -6,19 +6,18 @@
  * by `shouldSeedDefaultFolders` on the account store having never held any folder row (including
  * tombstones), which also means it does NOT re-seed after a user deletes all their lists.
  *
- * Seed ids are DETERMINISTIC per account (`quick-errands-<createdBy>` for the folder,
- * `<folderId>-item-<index>` for items): two devices signing into the same account before
- * either has pushed converge on one row via id-keyed last-write-wins instead of minting
- * duplicates. Random ids would duplicate on every new-device login that races the first push.
+ * Seed ids are DETERMINISTIC per account (`quick-errands-<accountId>` for the folder,
+ * `<folderId>-item-<index>` for items, `seedGroupId` for the group): two devices signing into the
+ * same account before either has pushed converge on one row via id-keyed last-write-wins instead of
+ * making duplicates. Random ids would duplicate on every new-device login that races the first push.
  *
  * The folder is created with all six items + their default-selected flags in ONE write, rather
- * than an addFolder + six createItem calls — the latter would each read-modify-write the same
+ * than a createFolder + six createItem calls — the latter would each read-modify-write the same
  * `items` json column and race the async graph propagation (dropping items). NO FALLBACKS.
  */
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
-import type { FolderRow, RawFolderRow, schema, TemplateItem } from '@/schema/folder';
-import { toOrderedMap } from './folderListHandles';
-import { newFolderColumns } from './folderRows';
+import type { schema, TemplateItem } from '@/schema/folder';
+import { createFolderWithId, seedGroupId } from './folderRows';
 
 type Graph = RelationalGraph<typeof schema>;
 
@@ -31,46 +30,6 @@ const QUICK_ERRANDS_ITEMS = [
   'Gas station',
   'Pharmacy',
 ] as const;
-
-/**
- * Build the "Quick Errands" template folder row with all six items pre-selected (every item id in
- * `default_items`). Top-level items carry `path === name`. Item ids derive from the folder id so
- * concurrent seeds of the same account merge key-by-key instead of doubling the item list.
- */
-export function buildQuickErrandsFolder(
-  id: string,
-  ownerGroupId: string,
-  createdBy: string,
-  now: number,
-): FolderRow {
-  const items: TemplateItem[] = QUICK_ERRANDS_ITEMS.map((name, index) => ({
-    id: `${id}-item-${index}`,
-    name,
-    type: 'item',
-    path: name,
-    expanded: false,
-    sortOrder: index,
-    archived: false,
-    defaultQuantity: '',
-    createdAt: now,
-  }));
-  const default_items: Record<string, boolean> = {};
-  for (const item of items) default_items[item.id] = true;
-
-  return {
-    ...newFolderColumns(),
-    id,
-    owner_group_id: ownerGroupId,
-    name: 'Quick Errands',
-    type: 'template-folder',
-    parent_id: null,
-    created_by: createdBy,
-    created_at: now,
-    updated_at: now,
-    items,
-    default_items,
-  };
-}
 
 /**
  * Decide whether to seed the default "Quick Errands" list for an account store.
@@ -104,21 +63,32 @@ export function shouldSeedDefaultFolders({
  */
 export async function seedDefaultFolders(
   g: Graph,
-  ownerGroupId: string,
-  createdBy: string,
+  accountId: string,
   isAnonymous = false,
 ): Promise<void> {
   if (isAnonymous) return;
   if (g.folder.all().length > 0) return;
-  const folder = buildQuickErrandsFolder(
-    `quick-errands-${createdBy}`,
-    ownerGroupId,
-    createdBy,
-    Date.now(),
-  );
-  await g.folder.create({
-    ...folder,
-    items: toOrderedMap(folder.items),
-    sessions: {},
-  } as unknown as RawFolderRow);
+  const id = `quick-errands-${accountId}`;
+  const now = Date.now();
+  const items: TemplateItem[] = QUICK_ERRANDS_ITEMS.map((name, index) => ({
+    id: `${id}-item-${index}`,
+    name,
+    type: 'item',
+    path: name,
+    expanded: false,
+    sortOrder: index,
+    archived: false,
+    defaultQuantity: '',
+    createdAt: now,
+  }));
+  await createFolderWithId(g, {
+    id,
+    groupId: await seedGroupId(accountId),
+    name: 'Quick Errands',
+    parentId: null,
+    author: accountId,
+    type: 'template-folder',
+    items,
+    default_items: Object.fromEntries(items.map((item) => [item.id, true])),
+  });
 }

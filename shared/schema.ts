@@ -13,7 +13,7 @@
  * the folder row (the browser-soak realdata model). Timestamps inside items/sessions are epoch-ms
  * NUMBERS — JSON columns round-trip numbers cleanly and it matches the row's own int timestamps.
  */
-import { type RowOf, rb } from '@jbroll/rowboat-schema';
+import { folderColumns, type RowOf, rb } from '@jbroll/rowboat-schema';
 import { z } from 'zod';
 
 /** A hierarchical category/item node within a template folder (plain JSON, path-keyed tree). */
@@ -58,17 +58,9 @@ export const SessionDataSchema = z.object({
 export type SessionData = z.infer<typeof SessionDataSchema>;
 
 export const Folder = z.object({
-  id: rb.id(),
-  owner_group_id: rb.scope(),
-  name: rb.text(),
+  ...folderColumns('folder'),
   type: rb.text(),
-  parent_id: rb.parent('folder'),
-  sharing_mode: rb.text(),
-  archived: rb.bool(),
   expanded: rb.bool(),
-  created_by: rb.text(),
-  created_at: rb.int(),
-  updated_at: rb.int(),
   // Template-folder payload (empty/absent for organizational folders). `items`/`sessions` are
   // rb.ordered (keyed map): updates are field-level dotted-path writes so concurrent edits merge (D1).
   items: rb.ordered(TemplateItemSchema, { key: 'id' }),

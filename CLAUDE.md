@@ -88,7 +88,7 @@ checklist/
 │   │   ├── import/ export/
 │   │   └── ui/            # Base UI components (Radix UI)
 │   ├── services/
-│   │   ├── folderService.ts folderListHandles.ts   # folder ops + rb.ordered handles
+│   │   ├── folderRows.ts folderListHandles.ts   # folder creation + reads, rb.ordered handles
 │   │   ├── templateService.ts sessionService.ts sessionCleanupService.ts
 │   │   ├── subscriptionService.ts # Billing and tier limits
 │   │   └── import/ export/
@@ -112,8 +112,9 @@ Rowboat is a relational store that syncs across devices in real-time, offline-fi
   manifest by `compileSchema`. Two tables: `folder` and `user_settings` (`shared/schema.ts`).
 - **RelationalGraph**: the reactive client view of the synced rows (`RelationalGraph<typeof schema>`).
   Reads/writes flow through the service layer, never a nested-document tree.
-- **Scope-group RBAC**: rows are owned by a scope group (`owner_group_id`); folders are per-folder
-  groups linked under the user's root group. Authorization is scoped pull + gated push.
+- **Scope-group RBAC**: rows are owned by a scope group (`owner_group_id`); each folder
+  has its own group, linked under its parent's (or the user's root group). The client picks the group
+  id and the push makes the group. Authorization is scoped pull + gated push.
 - **Sync**: local-first writes hit IndexedDB and sync in the background to **hosted rowboat**
   (`VITE_ROWBOAT_SYNC_BASE`, cross-origin, `Authorization: Bearer`); conflict resolution is
   per-column / per-json-path last-write-wins (HLC).
@@ -123,17 +124,12 @@ Rowboat is a relational store that syncs across devices in real-time, offline-fi
 Tables are hand-authored in Zod with `rb.*` column types (`shared/schema.ts`):
 
 ```typescript
-import { rb } from '@jbroll/rowboat-schema';
+import { folderColumns, rb } from '@jbroll/rowboat-schema';
 import { z } from 'zod';
 
 export const Folder = z.object({
-  id: rb.id(),
-  owner_group_id: rb.scope(),          // RBAC scope group that owns the row
-  name: rb.text(),
+  ...folderColumns('folder'),          // id, owner_group_id, name, parent_id, sort_key, archived, …
   type: rb.text(),
-  parent_id: rb.parent('folder'),      // self-FK tree
-  archived: rb.bool(),
-  created_at: rb.int(),                // epoch ms
   items: rb.ordered(TemplateItem, { key: 'id' }),   // mergeable keyed-map list
   sessions: rb.ordered(SessionData, { key: 'id' }),
   default_items: rb.json(z.record(z.string(), z.boolean())),

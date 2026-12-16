@@ -4,12 +4,12 @@ import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { exportAllFolders, toJsonString } from '../export/jsonExporter';
 import type { ExportedData } from '../export/types';
-import * as folderOps from '../folderOps';
+import { findById } from '../folderRows';
 import { importJson, type JsonImportContext } from './jsonImporter';
 
 const NOV_1_ISO = '2024-11-01T00:00:00.000Z';
 
-const ctx: JsonImportContext = { createdBy: 'user-1', mintGroup: async () => 'group-new' };
+const ctx: JsonImportContext = { createdBy: 'user-1' };
 
 function session(extra: Partial<SessionData> = {}): SessionData {
   return {
@@ -36,7 +36,7 @@ function templateFolder(sessions: SessionData[]): FolderRow {
 }
 
 function importedSessionName(g: ReturnType<typeof makeGraph>): string | undefined {
-  const row = folderOps.findById(g, 't1');
+  const row = findById(g, 't1');
   if (!row) throw new Error('folder t1 not found after import');
   return row.sessions[0].name;
 }

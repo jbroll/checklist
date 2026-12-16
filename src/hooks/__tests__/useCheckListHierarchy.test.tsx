@@ -1,12 +1,6 @@
-/**
- * useCheckListHierarchy — React wrapper over src/services/folderOps.ts (see that file's
- * own unit tests for the operation semantics). This file only covers the wrapper's own
- * concerns: id generation, `mintGroup` injection, and that `folders`/`allFolders` reflect
- * mutations reactively via `useSelect`.
- */
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeGraph, setActiveGraph } from '@/test/rowboat';
+import { getActiveGraph, makeGraph, setActiveGraph } from '@/test/rowboat';
 import { useCheckListHierarchy } from '../useCheckListHierarchy';
 
 vi.mock('@/rowboat', async () => {
@@ -16,8 +10,21 @@ vi.mock('@/rowboat', async () => {
 
 const CREATED_BY = 'user-1';
 
-function mintGroup(_requestKey: string, _parentGroupId?: string): Promise<string> {
-  return Promise.resolve('group-fixed');
+function setup() {
+  const { result, rerender } = renderHook(
+    ({ showArchived }: { showArchived: boolean }) =>
+      useCheckListHierarchy({ createdBy: CREATED_BY, showArchived }),
+    { initialProps: { showArchived: false } },
+  );
+  const add = async (name: string, parentId: string | null = null, type = 'folder') => {
+    let id = '';
+    await act(async () => {
+      id = await result.current.addFolder(name, parentId, type);
+    });
+    return id;
+  };
+  const names = (parentId: string | null) => result.current.childrenOf(parentId).map((f) => f.name);
+  return { result, rerender, add, names };
 }
 
 describe('useCheckListHierarchy', () => {
@@ -25,156 +32,145 @@ describe('useCheckListHierarchy', () => {
     setActiveGraph(makeGraph());
   });
 
-  it('addFolder mints a group, creates a top-level folder, and shows up in folders', async () => {
-    const { result } = renderHook(() =>
-      useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup }),
-    );
+  it('addFolder creates a folder in its own group, without a server request', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { result, add } = setup();
 
-    let created: Awaited<ReturnType<typeof result.current.addFolder>> | undefined;
-    await act(async () => {
-      created = await result.current.addFolder('Groceries', null, 'template-folder');
+    const parent = await add('Home');
+    const child = await add('Groceries', parent, 'template-folder');
+
+    const parentRow = result.current.findById(parent);
+    const childRow = result.current.findById(child);
+    expect(childRow).toMatchObject({
+      name: 'Groceries',
+      type: 'template-folder',
+      parent_id: parent,
+      created_by: CREATED_BY,
+      archived: false,
+      items: [],
+      sessions: [],
     });
-
-    expect(created?.name).toBe('Groceries');
-    expect(created?.owner_group_id).toBe('group-fixed');
-    expect(created?.created_by).toBe(CREATED_BY);
-    expect(result.current.folders.map((f) => f.id)).toContain(created?.id);
+    expect(childRow?.owner_group_id).not.toBe(parentRow?.owner_group_id);
+    expect(result.current.folders.map((f) => f.id)).toEqual([parent]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 
-  it("addFolder keys the mint on the new folder's id, under its parent's group", async () => {
-    const mint = vi.fn(mintGroup);
-    const { result } = renderHook(() =>
-      useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup: mint }),
-    );
-
-    let parentId = '';
-    let childId = '';
-    await act(async () => {
-      parentId = (await result.current.addFolder('Parent', null, 'folder')).id;
-      childId = (await result.current.addFolder('Child', parentId, 'folder')).id;
-    });
-
-    expect(mint.mock.calls).toEqual([
-      [`folder:${parentId}`, undefined],
-      [`folder:${childId}`, 'group-fixed'],
-    ]);
+  it('stores the lists of a new folder as keyed maps, so item writes merge', async () => {
+    const { add } = setup();
+    const id = await add('Groceries', null, 'template-folder');
+    expect(getActiveGraph().folder(id)?.$data).toMatchObject({ items: {}, sessions: {} });
+    expect(Array.isArray(getActiveGraph().folder(id)?.$data.items)).toBe(false);
   });
 
-  it('addFolder without mintGroup configured is a hard error', async () => {
-    const { result } = renderHook(() => useCheckListHierarchy({ createdBy: CREATED_BY }));
-
-    await expect(result.current.addFolder('No Group', null, 'folder')).rejects.toThrow(/mintGroup/);
+  it('addFolder rejects for a missing parent', async () => {
+    const { result } = setup();
+    await expect(result.current.addFolder('Lost', 'gone', 'folder')).rejects.toThrow(/gone/);
   });
 
   it('renameNode reflects in folders', async () => {
-    const { result } = renderHook(() =>
-      useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup }),
-    );
-
-    let id = '';
-    await act(async () => {
-      id = (await result.current.addFolder('Old Name', null, 'folder')).id;
-    });
-
-    await act(async () => {
-      await result.current.renameNode(id, 'New Name');
-    });
-
-    expect(result.current.findById(id)?.name).toBe('New Name');
-    expect(result.current.folders.find((f) => f.id === id)?.name).toBe('New Name');
+    const { result, add } = setup();
+    const id = await add('Old Name');
+    await act(() => result.current.renameNode(id, 'New Name'));
+    expect(result.current.folders.map((f) => f.name)).toEqual(['New Name']);
   });
 
-  it('moveNode reparents and childrenOf reflects the move', async () => {
-    const { result } = renderHook(() =>
-      useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup }),
-    );
+  it('moveNode reparents and sorts last', async () => {
+    const { result, add, names } = setup();
+    const parentA = await add('A');
+    const parentB = await add('B');
+    const child = await add('Child', parentA);
+    await add('Sibling', parentB);
 
-    let parentA = '';
-    let parentB = '';
-    let childId = '';
-    await act(async () => {
-      parentA = (await result.current.addFolder('A', null, 'folder')).id;
-      parentB = (await result.current.addFolder('B', null, 'folder')).id;
-      childId = (await result.current.addFolder('Child', parentA, 'template-folder')).id;
-    });
+    await act(() => result.current.moveNode(child, parentB));
 
-    await act(async () => {
-      await result.current.moveNode(childId, parentB);
-    });
-
-    expect(result.current.findById(childId)?.parent_id).toBe(parentB);
-    expect(result.current.childrenOf(parentA)).toEqual([]);
-    expect(result.current.childrenOf(parentB).map((f) => f.id)).toEqual([childId]);
+    expect(names(parentA)).toEqual([]);
+    expect(names(parentB)).toEqual(['Sibling', 'Child']);
   });
 
-  it('deleteNode removes the folder from folders', async () => {
-    const { result } = renderHook(() =>
-      useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup }),
-    );
-
-    let id = '';
-    await act(async () => {
-      id = (await result.current.addFolder('Gone', null, 'folder')).id;
-    });
-    expect(result.current.folders.map((f) => f.id)).toContain(id);
-
-    await act(async () => {
-      await result.current.deleteNode(id);
-    });
-
-    expect(result.current.folders.map((f) => f.id)).not.toContain(id);
-    expect(result.current.findById(id)).toBeUndefined();
+  it('moveNode rejects a move below itself', async () => {
+    const { result, add } = setup();
+    const parent = await add('Parent');
+    const child = await add('Child', parent);
+    await expect(result.current.moveNode(parent, child)).rejects.toThrow(/cycle/);
   });
 
-  it('archiveNode/unarchiveNode toggle archived and folders honors showArchived', async () => {
-    const { result, rerender } = renderHook(
-      ({ showArchived }: { showArchived: boolean }) =>
-        useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup, showArchived }),
-      { initialProps: { showArchived: false } },
-    );
+  it.each([
+    [0, ['C', 'A', 'B']],
+    [1, ['A', 'C', 'B']],
+    [2, ['A', 'B', 'C']],
+  ])('moveNodeToIndex puts the last of three siblings at %i', async (index, expected) => {
+    const { result, add, names } = setup();
+    await add('A');
+    await add('B');
+    const c = await add('C');
 
-    let id = '';
-    await act(async () => {
-      id = (await result.current.addFolder('Archivable', null, 'folder')).id;
-    });
+    await act(() => result.current.moveNodeToIndex(c, null, index));
 
-    await act(async () => {
-      await result.current.archiveNode(id);
-    });
+    expect(names(null)).toEqual(expected);
+    expect(result.current.folders.map((f) => f.name)).toEqual(expected);
+  });
+
+  it('moveNodeToIndex places a folder before a sibling under another parent', async () => {
+    const { result, add, names } = setup();
+    const parent = await add('Parent');
+    await add('A', parent);
+    await add('B', parent);
+    const moved = await add('Moved');
+
+    await act(() => result.current.moveNodeToIndex(moved, parent, 1));
+
+    expect(names(parent)).toEqual(['A', 'Moved', 'B']);
+  });
+
+  it('deleteNode removes the children first', async () => {
+    const { result, add } = setup();
+    const top = await add('Top');
+    const mid = await add('Mid', top);
+    const leaf = await add('Leaf', mid);
+    const removeSpy = vi.spyOn(getActiveGraph().folder, 'remove');
+
+    await act(() => result.current.deleteNode(top));
+
+    expect(removeSpy.mock.calls.map(([id]) => id)).toEqual([leaf, mid, top]);
+    expect(result.current.folders).toEqual([]);
+  });
+
+  it('archiveNode and unarchiveNode write the row alone, and folders honors showArchived', async () => {
+    const { result, rerender, add } = setup();
+    const id = await add('Archivable');
+    const child = await add('Child', id);
+
+    await act(() => result.current.archiveNode(id));
 
     expect(result.current.findById(id)?.archived).toBe(true);
-    expect(result.current.folders.map((f) => f.id)).not.toContain(id);
+    expect(result.current.findById(child)?.archived).toBe(false);
+    expect(result.current.folders).toEqual([]);
 
     rerender({ showArchived: true });
-    expect(result.current.folders.map((f) => f.id)).toContain(id);
+    expect(result.current.folders.map((f) => f.id)).toEqual([id]);
 
-    await act(async () => {
-      await result.current.unarchiveNode(id);
-    });
+    await act(() => result.current.unarchiveNode(id));
     expect(result.current.findById(id)?.archived).toBe(false);
   });
 
-  it('folders reflects a mutation that lands in the same millisecond as create (updated_at collision)', async () => {
-    // Pin the clock so addFolder and archiveNode stamp an identical updated_at.
-    // The reactive snapshot equality must still detect the archived change — this
-    // is what makes the rename/archive tests above flaky when the ms happens to
-    // not tick over between the two mutations.
+  it('generateUniqueName numbers a taken name among its siblings', async () => {
+    const { result, add } = setup();
+    const parent = await add('Parent');
+    await add('List', parent);
+    expect(result.current.generateUniqueName('List', parent)).toBe('List (2)');
+    await add('List (2)', parent);
+    expect(result.current.generateUniqueName('List', parent)).toBe('List (3)');
+    expect(result.current.generateUniqueName('List', null)).toBe('List');
+  });
+
+  it('folders reflects a mutation that lands in the same millisecond as create', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
     try {
-      const { result } = renderHook(() =>
-        useCheckListHierarchy({ createdBy: CREATED_BY, mintGroup }),
-      );
-
-      let id = '';
-      await act(async () => {
-        id = (await result.current.addFolder('Same MS', null, 'folder')).id;
-      });
-      await act(async () => {
-        await result.current.archiveNode(id);
-      });
-
-      expect(result.current.findById(id)?.archived).toBe(true);
-      expect(result.current.folders.map((f) => f.id)).not.toContain(id);
+      const { result, add } = setup();
+      const id = await add('Same MS');
+      await act(() => result.current.archiveNode(id));
+      expect(result.current.folders).toEqual([]);
     } finally {
       nowSpy.mockRestore();
     }

@@ -177,24 +177,21 @@ export function renderWithRowboat(
 export interface RowboatMockOptions {
   /** better-auth user id `useAuthor()`/`usePort().author` report; `null` for anonymous. */
   author?: string | null;
-  mintGroup?: (requestKey: string, parentGroupId?: string) => Promise<string>;
 }
 
 /**
- * Body for `vi.mock('@/rowboat', ...)`. Defaults to a fixed authenticated test author and a
- * `mintGroup` stub that returns a deterministic group id — override per test via
- * `vi.mocked(usePort)`/`vi.mocked(useAuthor)` after importing, or pass `options` when the
- * default isn't suitable for a whole file.
+ * Body for `vi.mock('@/rowboat', ...)`. Defaults to a fixed authenticated test author — override
+ * per test via `vi.mocked(usePort)`/`vi.mocked(useAuthor)` after importing, or pass `options` when
+ * the default isn't suitable for a whole file.
  */
 export function rowboatMock(options: RowboatMockOptions = {}) {
   const author = options.author ?? 'test-author';
-  const mintGroup = options.mintGroup ?? (async () => 'test-group');
 
   return {
     useRowboat: () => getActiveGraph(),
     useSelect: <T>(selector: () => T, isEqual?: (a: T, b: T) => boolean) =>
       useRawSelect(getActiveGraph(), selector, isEqual),
-    usePort: () => ({ author, mintGroup }),
+    usePort: () => ({ author }),
     useAuthor: () => author,
     useSession: () => ({ isPending: false, data: author ? { user: { id: author } } : null }),
     signIn: { social: vi.fn() },

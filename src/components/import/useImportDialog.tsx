@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ImportFormFields } from '@/components/import/ImportFormFields';
 import { usePort, useRowboat } from '@/rowboat';
 import type { FolderRow } from '@/schema/folder';
-import * as folderOps from '@/services/folderOps';
+import { childrenOf } from '@/services/folderRows';
 import type { CsvImportResult } from '@/services/import/csvImporter';
 import {
   type ImportAsNewTemplateOptions,
@@ -65,7 +65,7 @@ export function useImportDialog({
   onOpenChange,
 }: UseImportDialogProps) {
   const g = useRowboat();
-  const { author, mintGroup } = usePort();
+  const { author } = usePort();
   const [fileType, setFileType] = useState<'json' | 'txt' | 'csv' | null>(null);
   const [templateName, setTemplateName] = useState('');
   const [autoCategorize, setAutoCategorize] = useState(false);
@@ -120,7 +120,7 @@ export function useImportDialog({
           }
         }
 
-        const siblings = folderOps.childrenOf(g, parentId);
+        const siblings = childrenOf(g, parentId);
         setTemplateName(generateUniqueFolderName(baseName, siblings));
       };
 
@@ -156,10 +156,10 @@ export function useImportDialog({
         handleSuccessfulImport();
       }
     } else {
-      if (!author || !mintGroup) {
-        throw new Error('useImportDialog: no author/mintGroup available');
+      if (!author) {
+        throw new Error('useImportDialog: no author available');
       }
-      const ctx = { createdBy: author, mintGroup, parentId };
+      const ctx = { createdBy: author, parentId };
 
       // Top-level import
       if (detectedType === 'json') {

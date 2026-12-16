@@ -10,17 +10,10 @@ export interface ProvisionContext {
   db: RowboatDb;
   identity: string;
   author: string | null;
-  mintGroup: (requestKey: string, parentGroupId?: string) => Promise<string>;
 }
 
 // Reads the persisted store, not the graph, whose snapshot may not have loaded yet.
-export async function provision({
-  graph,
-  db,
-  identity,
-  author,
-  mintGroup,
-}: ProvisionContext): Promise<void> {
+export async function provision({ graph, db, identity, author }: ProvisionContext): Promise<void> {
   const settings = await db
     .table('user_settings')
     .filter((r) => !r.__deleted)
@@ -33,8 +26,7 @@ export async function provision({
   // Counts tombstones too, so a user who deleted every list is not re-seeded.
   const totalFolderCount = await db.table('folder').count();
   if (shouldSeedDefaultFolders({ isAnonymous: !author, totalFolderCount })) {
-    // A seed retried after a failure reuses the group its first mint made.
-    await seedDefaultFolders(graph, await mintGroup(`seed:${identity}`), identity, !author);
+    await seedDefaultFolders(graph, identity, !author);
   }
 
   if (author) {

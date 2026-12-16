@@ -3,7 +3,7 @@
  * folders and their hierarchical item tree (categories + leaf items, path-keyed).
  *
  * A "template" IS a folder row of `type: 'template-folder'`; its items live in the folder row's
- * `items` json column and default-item flags in `default_items`. Like `folderOps.ts`, every
+ * `items` json column and default-item flags in `default_items`. Like `folderRows.ts`, every
  * function is headless, taking the graph `g` as its first argument and the folder id second —
  * reads via `g.folder(id).$data`, writes via `g.folder.update(id, …)`.
  * No React, no IndexedDB, no server; React wiring lives in the session components.

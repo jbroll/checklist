@@ -12,7 +12,8 @@ if (!syncBase) {
 }
 
 const rowboat = createSyncedRowboat({
-  app: 'checklist',
+  // Not `checklist`: that store holds folders from before they were a tree table, which can't migrate.
+  app: 'checklist-folders',
   lastAuthorKey: 'checklist-last-author',
   schema,
   appVersion: SCHEMA_VERSION,

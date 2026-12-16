@@ -58,9 +58,9 @@ export function TreeView({
   } = archiveSettings;
   const [showArchivedSessions, setShowArchivedSessions] = useState(false);
 
-  const { author, mintGroup } = usePort();
+  const { author } = usePort();
   const { findById, renameNode, archiveNode, unarchiveNode, deleteNode, moveNode } =
-    useCheckListHierarchy({ createdBy: author ?? 'anon', mintGroup });
+    useCheckListHierarchy({ createdBy: author ?? 'anon' });
 
   // The hook's own `folders`/`allFolders` are TOP-LEVEL only and change-detected by shallow
   // (id, updated_at) comparison — a rename/move nested two levels deep wouldn't flip that

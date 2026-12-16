@@ -12,7 +12,7 @@ import { makeGraph } from '@/test/rowboat';
 import type { FolderRow, SessionData, TemplateItem, UserSettingsRow } from '../../shared/schema.js';
 import { PATH_SEPARATOR } from '../utils/pathUtils';
 import { exportAllFolders } from './export/jsonExporter';
-import * as folderOps from './folderOps';
+import { childrenOf, findById } from './folderRows';
 import { importJson, type JsonImportContext } from './import/jsonImporter';
 
 const NOV_1 = new Date('2024-11-01T00:00:00.000Z').getTime();
@@ -95,10 +95,25 @@ function settingsRow(id: string, extra: Partial<UserSettingsRow> = {}): UserSett
 }
 
 function ctx(): JsonImportContext {
-  return { createdBy: 'user-1', mintGroup: async () => 'group-new' };
+  return { createdBy: 'user-1' };
 }
 
 describe('JSON export → import round trip', () => {
+  it('keeps the order of siblings', async () => {
+    const g = makeGraph({
+      folder: [
+        folder('a', 'Last', 'template-folder', { sort_key: 'x' }),
+        folder('b', 'First', 'folder', { sort_key: 'c' }),
+        folder('c', 'Middle', 'template-folder', { sort_key: 'm' }),
+      ],
+    });
+
+    const fresh = makeGraph();
+    await importJson(fresh, JSON.stringify(exportAllFolders(g)), ctx());
+
+    expect(childrenOf(fresh, null).map((f) => f.name)).toEqual(['First', 'Middle', 'Last']);
+  });
+
   it('preserves the full schema: tree, notes, sessions, settings, user_settings', async () => {
     const g = makeGraph({
       folder: [
@@ -156,10 +171,10 @@ describe('JSON export → import round trip', () => {
     expect(result.success).toBe(true);
 
     // Tree + identity: org folder, nesting, archived flags, both templates
-    const org = folderOps.findById(fresh, 'org-1');
-    const archivedOrg = folderOps.findById(fresh, 'archived-org');
-    const tpl1 = folderOps.findById(fresh, 'tpl-1');
-    const tpl2 = folderOps.findById(fresh, 'tpl-2');
+    const org = findById(fresh, 'org-1');
+    const archivedOrg = findById(fresh, 'archived-org');
+    const tpl1 = findById(fresh, 'tpl-1');
+    const tpl2 = findById(fresh, 'tpl-2');
     expect(org?.type).toBe('folder');
     expect(tpl1?.type).toBe('template-folder');
     expect(tpl1?.parent_id).toBe('org-1');

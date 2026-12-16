@@ -1,3 +1,4 @@
+import { compareFolders } from '@jbroll/rowboat-schema';
 import type { FolderRow } from '@/schema/folder';
 import type { TreeNode } from './treeTypes';
 
@@ -16,7 +17,7 @@ export function buildFolderTree(folders: FolderRow[], showArchived: boolean): Tr
     const siblings = byParent.get(parentId) ?? [];
     return siblings
       .slice()
-      .sort((a, b) => a.created_at - b.created_at)
+      .sort(compareFolders)
       .map((folder) => ({
         folder,
         children: build(folder.id, level + 1),

@@ -550,14 +550,14 @@ test.describe('Data Sync Errors', () => {
     await waitForPageLoad(page);
 
     // Delete the app's IndexedDB stores to simulate storage loss. Names are
-    // `checklist::<identity>` (storeName(APP_NAME, identity)), so enumerate rather
+    // `checklist-folders::<identity>` (storeName(APP_NAME, identity)), so enumerate rather
     // than hardcode. Dexie creates the store on its first query, which can land after
     // waitForPageLoad, so wait for it; a silent no-op here made this test vacuous before.
     const listStores = () =>
       page.evaluate(async () =>
         (await window.indexedDB.databases())
           .map((d) => d.name)
-          .filter((n): n is string => !!n && n.startsWith('checklist::')),
+          .filter((n): n is string => !!n && n.startsWith('checklist-folders::')),
       );
     await expect.poll(async () => (await listStores()).length).toBeGreaterThan(0);
     const names = await listStores();

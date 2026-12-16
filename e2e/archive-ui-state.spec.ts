@@ -2,8 +2,8 @@
  * Archive UI State Tests
  *
  * The button-visibility / "Show Archived Lists" toggle tests run against the real rowboat app
- * (rendered by the /test page, which exposes window.testExports). Archive and unarchive cascade to
- * the whole subtree (folderOps.setArchived). The service-seeded tests seed through
+ * (rendered by the /test page, which exposes window.testExports). Archive and unarchive write
+ * the folder's own row; what is under it is hidden with it. The service-seeded tests seed through
  * window.__testServices.
  */
 
@@ -70,11 +70,6 @@ test.describe('Archive UI State Management', () => {
     ).toHaveAttribute('aria-checked', 'false');
   });
 
-  // TODO(e2e): directory.create seeds through folderOps.addFolder, which resolves BEFORE the row
-  // is readable on the real IndexedDB-backed graph (see folderOps header) — so the immediate
-  // directory.get read-backs here race the write. Delete-cascade itself is covered by the
-  // folderOps unit tests. Replace the fixed wait with a reactive one once the /test harness
-  // seeding settles.
   test('should recursively delete folder contents when deleting archived folder', async ({
     page,
   }) => {
@@ -102,7 +97,7 @@ test.describe('Archive UI State Management', () => {
     }, templateId);
     expect(templateExists).toBe(true);
 
-    // Archive the folder (should archive children too)
+    // Archive the folder
     await page.evaluate(async (id) => {
       await window.__testServices!.directory.archive(id);
     }, folderId);
@@ -127,8 +122,7 @@ test.describe('Archive UI State Management', () => {
     expect(templateExists).toBe(false);
   });
 
-  // folderOps.setArchived cascades to the subtree (see folderOps.ts).
-  test('should archive children when archiving parent folder', async ({ page }) => {
+  test('archiving a parent folder leaves the flag of its children alone', async ({ page }) => {
     // Create a folder with a template inside
     const { folderId, templateId } = await page.evaluate(async () => {
       const folder = await window.__testServices!.directory.create('Parent Folder', false);
@@ -156,7 +150,7 @@ test.describe('Archive UI State Management', () => {
       await window.__testServices!.directory.archive(id);
     }, folderId);
 
-    // Verify both are now archived
+    // Only the parent's row changed
     folderEntry = await page.evaluate((id) => {
       return window.__testServices!.directory.get(id);
     }, folderId);
@@ -165,12 +159,11 @@ test.describe('Archive UI State Management', () => {
     }, templateId);
 
     expect(folderEntry?.archived).toBe(true);
-    expect(templateEntry?.archived).toBe(true);
+    expect(templateEntry?.archived).toBe(false);
   });
 
-  // Unarchiving cascades to the subtree (mirror of the archive-cascade test — see folderOps.ts).
-  test('should unarchive children when unarchiving parent folder', async ({ page }) => {
-    // Create a folder with a template inside, then archive the parent (cascades to the child)
+  test('a child archived on its own stays archived when its parent is unarchived', async ({ page }) => {
+    // Create a folder with a template inside, then archive each on its own
     const { folderId, templateId } = await page.evaluate(async () => {
       const folder = await window.__testServices!.directory.create('Parent Folder', false);
       const template = await window.__testServices!.directory.create(
@@ -178,6 +171,7 @@ test.describe('Archive UI State Management', () => {
         true,
         folder.path,
       );
+      await window.__testServices!.directory.archive(template.entryId);
       await window.__testServices!.directory.archive(folder.entryId);
       return { folderId: folder.entryId, templateId: template.entryId };
     });
@@ -198,7 +192,7 @@ test.describe('Archive UI State Management', () => {
       await window.__testServices!.directory.unarchive(id);
     }, folderId);
 
-    // Verify both are now unarchived
+    // Only the parent's row changed
     folderEntry = await page.evaluate((id) => {
       return window.__testServices!.directory.get(id);
     }, folderId);
@@ -207,6 +201,6 @@ test.describe('Archive UI State Management', () => {
     }, templateId);
 
     expect(folderEntry?.archived).toBe(false);
-    expect(templateEntry?.archived).toBe(false);
+    expect(templateEntry?.archived).toBe(true);
   });
 });
