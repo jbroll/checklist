@@ -39,7 +39,7 @@ useFolderRole("folder", id): { role: "reader" | "writer" | "admin" | null; isOwn
 useUnplaced("folder"): { items; place(id, parentId); discard(id) }
 useRefusedTreeChanges(): { changes; clear() } // clears only what it showed
 useDroppedChanges(): { changes; clear() }
-useQuarantined(): { items; rehome(table, id, group); discard(table, id) }
+useQuarantined(): { items; retry(); rehome(table, id, group); discard(table, id) }
 useForgetRows(): (table, id, { discardUnsent }?) => Promise<void> // lost rows only
 // @jbroll/rowboat-sharing-react
 useShareManager(...).accessBelow // null, or direct grants and pending invites at or below a folder
@@ -52,7 +52,7 @@ What these do that isn't visible in the signatures:
 - **`folderOps` reads the stored rows**, so a folder can be renamed, moved or filled straight after `create` resolves. Two creates started together have no fixed order. `uniqueName` is synchronous and may miss a name created a moment ago.
 - **`accessBelow`** is `null` while it loads, after a failure and for anyone but an admin. Never show `null` as an empty list. A grant with `removed: true` is on a deleted item: show it as one, with Remove. Remove a grant from a deeper item with `remove(accountId, grant.group)`. A grant with `group === accountId` can't be removed (400 `root_owner`), so offer no button.
 - **`useDroppedChanges`** lists unsent edits that this device gave up on. Show it wherever refused changes are shown. It can name an edit that was in fact saved, when the reply to it was lost.
-- **`useQuarantined`** lists every refused row that `useUnplaced` doesn't, such as content added offline to a folder whose access was then lost. An app must show both lists, because nothing else tells the person about that work.
+- **`useQuarantined`** lists every refused row that `useUnplaced` doesn't, such as content added offline to a folder whose access was then lost. An app must show both lists, because nothing else tells the person about that work. `retry()` sends every refused row again and resolves to their number. Offer it beside Discard, because a row can stay listed after access is back. Where someone has since removed or replaced the row, theirs stays and the retried text is gone without a notice.
 - **`useForgetRows`** throws `UnsentCreatesError`, with a `count`, when it would delete rows that were never saved. Ask the person, then call it again with `{ discardUnsent: true }`.
 - **Tests:** a store that implements `MutableStore` needs `stored(table)`. A faked pull reply for a tree table needs `groups` and `foreignGroups`.
 - **`useFolderTree`** returns `ready: false` until ownership is known: show a loading state, not an empty list. Archived and lost rows are included. An unsent item whose folder is gone is in neither `mine` nor `shared`. It shows in `useUnplaced`, so an app without that list seems to lose it.
@@ -144,7 +144,7 @@ export async function seedGroupId(accountId: string): Promise<string>; // a lowe
 
 **Model:** `sonnet`
 
-- [ ] **Step 1: Write failing tests**: a lost folder shows "No longer shared with you", the date of its last change and "Remove from this device", and is read-only; a refused move shows one plain message naming the folder, with a dismiss button that calls `clear`; "Couldn't be placed" lists each set-aside folder and "Choose a folder" calls `place`; discarding one warns that its unsent items will be deleted; rows added offline to a folder whose access was then lost are listed, from `useQuarantined`, each with Discard; "Remove from this device" with such rows below asks first, naming how many will be deleted; nothing shows when there is nothing to report.
+- [ ] **Step 1: Write failing tests**: a lost folder shows "No longer shared with you", the date of its last change and "Remove from this device", and is read-only; a refused move shows one plain message naming the folder, with a dismiss button that calls `clear`; "Couldn't be placed" lists each set-aside folder and "Choose a folder" calls `place`; discarding one warns that its unsent items will be deleted; rows added offline to a folder whose access was then lost are listed, from `useQuarantined`, with one "Try again" for the list and a Discard for each; "Remove from this device" with such rows below asks first, naming how many will be deleted; nothing shows when there is nothing to report.
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.** Message text by code: `parent_changed` "Someone else moved it first", `not_writer` "You can't change that folder", `not_empty` "It still has something in it", `parent_gone` "That folder was deleted", `tree_cycle` "It would end up inside itself", `other_owner` "It belongs to someone else". Any other code shows the code.
 - [ ] **Step 4: Run.** Expected: PASS.
