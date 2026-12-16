@@ -191,6 +191,11 @@ data into `useState`.
   `src/services/folderListHandles.ts` (`append` / `setField` / `move` / `remove`) — this is what makes
   concurrent item edits merge. Never `push`/`splice` a whole list value.
 - **Soft delete**: mark `archived: true` (or tombstone via the handle), never hard-delete.
+- **Own and shared folders** come from `useFolderTree('folder')` (`@/rowboat`): `mine` is the account's
+  own trees, `shared` everything else visible. The list limit is `useOwnListCount()`, a number or null
+  while not `ready`. Pass it into `subscriptionService`; never work out ownership from `created_by`.
+- **Moving a folder** is `moveNode(id, parentId, before?)`, with `before` the id of the sibling it goes
+  ahead of.
 
 ```typescript
 // Soft delete — never splice a list

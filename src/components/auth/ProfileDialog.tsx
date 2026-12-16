@@ -64,7 +64,7 @@ export function ProfileDialog({
   onChangeDefaultAutocompleteDomain,
   onToggleAutoCategorization,
   subscriptionTier = 'free',
-  listCount = 0,
+  listCount,
   maxLists = 3,
   isBeta = false,
   onUpgradeClick,
@@ -230,7 +230,7 @@ export function ProfileDialog({
                   {isBeta
                     ? 'Plus (Beta)'
                     : subscriptionTier.charAt(0).toUpperCase() + subscriptionTier.slice(1)}{' '}
-                  {listCount}/{maxLists}
+                  {listCount ?? '…'}/{maxLists}
                 </span>
               </Button>
             )}

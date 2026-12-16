@@ -23,6 +23,7 @@
  */
 import { useSelect as useRawSelect } from '@jbroll/rowboat-react';
 import {
+  compareFolders,
   type RelationalGraph,
   type Row,
   reactiveArrayStore,
@@ -30,9 +31,9 @@ import {
 } from '@jbroll/rowboat-schema';
 import { deepSet } from '@jbroll/rowboat-shared';
 import { type RenderResult, render } from '@testing-library/react';
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useMemo } from 'react';
 import { vi } from 'vitest';
-import { schema } from '@/schema/folder';
+import { type RawFolderRow, schema } from '@/schema/folder';
 import { toOrderedMap } from '@/services/folderListHandles';
 
 type Graph = RelationalGraph<typeof schema>;
@@ -156,6 +157,52 @@ export function setActiveGraph(g: Graph): void {
   activeGraph = g;
 }
 
+interface TreeControl {
+  ready: boolean;
+  /** Rows that `useFolderTree` reports as tops of `shared`, whatever their `parent_id`. */
+  sharedTops: Set<string>;
+}
+
+let treeControl: TreeControl = { ready: true, sharedTops: new Set() };
+
+/** Replaces what the `useFolderTree` stand-in reports; call it before rendering, `{}` to reset. */
+export function setTreeControl(control: Partial<{ ready: boolean; sharedTops: string[] }>): void {
+  treeControl = { ready: control.ready ?? true, sharedTops: new Set(control.sharedTops) };
+}
+
+interface MockFolderNode extends RawFolderRow {
+  children: MockFolderNode[];
+  lost: boolean;
+}
+
+/**
+ * Stands in for `useFolderTree('folder')`: every row of the active graph is the person's own
+ * unless `setTreeControl` names it a shared top. A row whose parent is missing is in neither.
+ */
+function useFolderTreeMock(_table: string) {
+  const g = getActiveGraph();
+  const rows = useRawSelect(
+    g,
+    () => g.folder.all().map((n) => n.$data),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const { ready, sharedTops } = treeControl;
+  return useMemo(() => {
+    const nodes = new Map<string, MockFolderNode>();
+    for (const row of [...rows].sort(compareFolders))
+      nodes.set(row.id, { ...row, children: [], lost: false });
+    const mine: MockFolderNode[] = [];
+    const shared: MockFolderNode[] = [];
+    for (const node of nodes.values()) {
+      const parent = node.parent_id === null ? undefined : nodes.get(node.parent_id);
+      if (sharedTops.has(node.id)) shared.push(node);
+      else if (parent) parent.children.push(node);
+      else if (node.parent_id === null) mine.push(node);
+    }
+    return { mine, shared, ready, byId: (id: string) => nodes.get(id) };
+  }, [rows, ready, sharedTops]);
+}
+
 export interface RenderWithRowboatOptions {
   seed?: Record<string, Row[]>;
 }
@@ -193,6 +240,7 @@ export function rowboatMock(options: RowboatMockOptions = {}) {
       useRawSelect(getActiveGraph(), selector, isEqual),
     usePort: () => ({ author }),
     useAuthor: () => author,
+    useFolderTree: useFolderTreeMock,
     useSession: () => ({ isPending: false, data: author ? { user: { id: author } } : null }),
     signIn: { social: vi.fn() },
     signOut: vi.fn(),

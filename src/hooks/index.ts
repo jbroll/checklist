@@ -10,9 +10,9 @@ export type {
 } from './useCheckListHierarchy';
 // Hierarchy management
 export {
-  arraysEqualById,
   ItemLimitExceededError,
   isOrganizationalFolder,
   isTemplateFolder,
   useCheckListHierarchy,
 } from './useCheckListHierarchy';
+export { useOwnListCount } from './useOwnListCount';

@@ -1,8 +1,8 @@
 /**
  * Subscription Service — headless functions over the rowboat graph. Subscription/preference state
  * lives in the `user_settings` singleton row (cached from the backend source of truth for offline);
- * list counts come from the `folder` table. Beta status grants Plus-tier limits. The `?? 'free'` /
- * `?? 'beta'` defaults for a missing settings row are the DESIGNED new-user defaults, not fallbacks.
+ * callers pass the list count, which comes from the folder tree. Beta status grants Plus-tier
+ * limits. The `?? 'free'` / `?? 'beta'` defaults for a missing settings row are the DESIGNED new-user defaults, not fallbacks.
  */
 
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
@@ -16,7 +16,6 @@ import {
   type SubscriptionTier,
 } from '../../shared/billing.js';
 import type { UserSettingsRow } from '../../shared/schema.js';
-import { isArchivedInTree } from './folderRows';
 
 type Graph = RelationalGraph<typeof schema>;
 
@@ -258,61 +257,48 @@ export function getSessionRetentionDays(g: Graph): number {
 }
 
 /**
- * Count the total number of template folders (lists) the user has.
- * A list = a template folder that is neither archived nor under an archived folder.
+ * Check if user is at their list limit. `listCount` is the number of lists in the account's own
+ * tree, which only Rowboat's folder tree can tell (`useOwnListCount`).
  */
-export function countUserLists(g: Graph): number {
-  return g.folder.all().filter((f) => {
-    const row = f.$data;
-    return row.type === 'template-folder' && !isArchivedInTree(g, row.id);
-  }).length;
-}
-
-/**
- * Check if user is at their list limit
- */
-export function isAtListLimit(g: Graph): boolean {
+export function isAtListLimit(g: Graph, listCount: number): boolean {
   const maxLists = getMaxLists(g);
   if (maxLists === -1) return false; // Unlimited
 
-  const currentCount = countUserLists(g);
-  return currentCount >= maxLists;
+  return listCount >= maxLists;
 }
 
 /**
  * Check if user can create a new list
  */
-export function canCreateList(g: Graph): boolean {
-  return !isAtListLimit(g);
+export function canCreateList(g: Graph, listCount: number): boolean {
+  return !isAtListLimit(g, listCount);
 }
 
 /**
  * Get the number of lists remaining before hitting the limit
  */
-export function getListsRemaining(g: Graph): number {
+export function getListsRemaining(g: Graph, listCount: number): number {
   const maxLists = getMaxLists(g);
   if (maxLists === -1) return -1; // Unlimited
 
-  const currentCount = countUserLists(g);
-  return Math.max(0, maxLists - currentCount);
+  return Math.max(0, maxLists - listCount);
 }
 
 /**
  * Get usage as a percentage (0-100)
  */
-export function getUsagePercentage(g: Graph): number {
+export function getUsagePercentage(g: Graph, listCount: number): number {
   const maxLists = getMaxLists(g);
   if (maxLists === -1) return 0; // Unlimited = 0%
 
-  const currentCount = countUserLists(g);
-  return Math.min(100, Math.round((currentCount / maxLists) * 100));
+  return Math.min(100, Math.round((listCount / maxLists) * 100));
 }
 
 /**
  * Check if user is approaching their limit (80%+ usage)
  */
-export function isApproachingLimit(g: Graph): boolean {
-  return getUsagePercentage(g) >= 80;
+export function isApproachingLimit(g: Graph, listCount: number): boolean {
+  return getUsagePercentage(g, listCount) >= 80;
 }
 
 // ============================================================================
@@ -383,10 +369,8 @@ export async function syncSubscriptionFromBackend(g: Graph): Promise<void> {
 /**
  * Record current usage to backend (for analytics)
  */
-export async function recordUsageToBackend(g: Graph): Promise<void> {
+export async function recordUsageToBackend(listCount: number): Promise<void> {
   try {
-    const listCount = countUserLists(g);
-
     await fetch('/api/billing/usage', {
       method: 'POST',
       credentials: 'include',

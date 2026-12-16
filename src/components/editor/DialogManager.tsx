@@ -46,6 +46,8 @@ interface DialogManagerProps {
   onUpgradeDialogClose?: () => void;
   /** Session export data */
   sessionExportData: SessionExportData | null;
+  /** Lists in the account's own tree, null until known */
+  listCount: number | null;
   /** Templates for session export lookup */
   templates: FolderRow[];
   /** Auth callbacks */
@@ -70,6 +72,7 @@ export function DialogManager({
   upgradeReason,
   onUpgradeDialogClose,
   sessionExportData,
+  listCount,
   templates,
   authCallbacks,
 }: DialogManagerProps) {
@@ -161,7 +164,7 @@ export function DialogManager({
             }
             onToggleAutoCategorization={() => userSettingsService.toggleEnableAutoCategorization(g)}
             subscriptionTier={subscriptionService.getSubscriptionTier(g)}
-            listCount={subscriptionService.countUserLists(g)}
+            listCount={listCount ?? undefined}
             maxLists={subscriptionService.getMaxLists(g)}
             isBeta={subscriptionService.isBetaUser(g)}
             onUpgradeClick={() => {

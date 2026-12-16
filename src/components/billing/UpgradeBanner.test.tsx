@@ -11,7 +11,6 @@ import { UpgradeBanner } from './UpgradeBanner';
 vi.mock('../../services/subscriptionService', () => ({
   getSubscriptionTier: vi.fn(),
   isApproachingLimit: vi.fn(),
-  countUserLists: vi.fn(),
   getMaxLists: vi.fn(),
   getListsRemaining: vi.fn(),
 }));
@@ -20,8 +19,10 @@ vi.mock('../../services/subscriptionService', () => ({
 // value is unused — a stub is enough.
 vi.mock('@/rowboat', () => ({ useRowboat: () => ({}) }));
 
+const { listCount } = vi.hoisted(() => ({ listCount: { value: 4 as number | null } }));
+vi.mock('@/hooks/useOwnListCount', () => ({ useOwnListCount: () => listCount.value }));
+
 import {
-  countUserLists,
   getListsRemaining,
   getMaxLists,
   getSubscriptionTier,
@@ -40,7 +41,7 @@ describe('UpgradeBanner', () => {
     // Default mock setup: free tier user approaching limit
     vi.mocked(getSubscriptionTier).mockReturnValue('free');
     vi.mocked(isApproachingLimit).mockReturnValue(true);
-    vi.mocked(countUserLists).mockReturnValue(4);
+    listCount.value = 4;
     vi.mocked(getMaxLists).mockReturnValue(5);
     vi.mocked(getListsRemaining).mockReturnValue(1);
   });
@@ -59,6 +60,14 @@ describe('UpgradeBanner', () => {
 
     it('does not show banner for paid tier users', () => {
       vi.mocked(getSubscriptionTier).mockReturnValue('pro');
+
+      render(<UpgradeBanner {...defaultProps} />);
+
+      expect(screen.queryByText(/you're using/i)).not.toBeInTheDocument();
+    });
+
+    it('does not show banner until the own lists are counted', () => {
+      listCount.value = null;
 
       render(<UpgradeBanner {...defaultProps} />);
 
@@ -96,7 +105,7 @@ describe('UpgradeBanner', () => {
 
   describe('content display', () => {
     it('shows "Upgrade to create more" when at limit', () => {
-      vi.mocked(countUserLists).mockReturnValue(5);
+      listCount.value = 5;
       vi.mocked(getListsRemaining).mockReturnValue(0);
 
       render(<UpgradeBanner {...defaultProps} />);
@@ -106,7 +115,7 @@ describe('UpgradeBanner', () => {
     });
 
     it('shows remaining count when not at limit', () => {
-      vi.mocked(countUserLists).mockReturnValue(3);
+      listCount.value = 3;
       vi.mocked(getListsRemaining).mockReturnValue(2);
 
       render(<UpgradeBanner {...defaultProps} />);

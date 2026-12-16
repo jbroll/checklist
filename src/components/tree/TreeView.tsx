@@ -1,15 +1,14 @@
 import { closestCenter, DndContext, DragOverlay } from '@dnd-kit/core';
 import { useCallback, useMemo, useState } from 'react';
 import { InstallInstructionsDialog } from '@/components/ui/InstallInstructionsDialog';
-import { arraysEqualById, isTemplateFolder, useCheckListHierarchy } from '@/hooks';
+import { isTemplateFolder, useCheckListHierarchy } from '@/hooks';
 import { usePWAInstall } from '@/lib/usePWAInstall';
-import { usePort, useRowboat, useSelect } from '@/rowboat';
-import { parseFolderRow } from '@/schema/folderData';
-import { buildFolderTree } from './buildFolderTree';
+import { useFolderTree, usePort } from '@/rowboat';
 import { FolderNodeView } from './FolderNodeView';
 import { ReorderDropZone } from './ReorderDropZone';
 import { SessionRowView } from './SessionRowView';
 import { TreeViewHeader } from './TreeViewHeader';
+import { toTreeNodes } from './treeNodes';
 import type {
   TreeNode,
   TreeViewArchiveSettings,
@@ -62,19 +61,7 @@ export function TreeView({
   const { findById, renameNode, archiveNode, unarchiveNode, deleteNode, moveNode } =
     useCheckListHierarchy({ createdBy: author ?? 'anon' });
 
-  // The hook's own `folders`/`allFolders` are TOP-LEVEL only and change-detected by shallow
-  // (id, updated_at) comparison — a rename/move nested two levels deep wouldn't flip that
-  // array's identity. Reading the whole `folder` table directly here (instead) means every
-  // graph write re-runs this selector, so nested changes are never missed.
-  const g = useRowboat();
-  // MUST pass isEqual: the selector maps into a fresh array every call, and
-  // useSyncExternalStore's default Object.is never matches a freshly-mapped
-  // array — without this the snapshot never "settles" and React infinite-loops
-  // the render (confirmed via browser console: "getSnapshot should be cached").
-  const allFolderRows = useSelect(
-    () => g.folder.all().map((n) => parseFolderRow(n.$data)),
-    arraysEqualById,
-  );
+  const { mine, shared, ready } = useFolderTree('folder');
 
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [showArchivedTemplates, setShowArchivedTemplates] = useState(false);
@@ -116,8 +103,12 @@ export function TreeView({
   } = useTreeActions({ renameNode, archiveNode, unarchiveNode, deleteNode });
 
   const folderTree = useMemo(
-    () => buildFolderTree(allFolderRows, showArchivedTemplates),
-    [allFolderRows, showArchivedTemplates],
+    () => toTreeNodes(mine, showArchivedTemplates),
+    [mine, showArchivedTemplates],
+  );
+  const sharedTree = useMemo(
+    () => toTreeNodes(shared, showArchivedTemplates),
+    [shared, showArchivedTemplates],
   );
 
   const renderNode = (node: TreeNode): React.ReactNode => {
@@ -143,7 +134,9 @@ export function TreeView({
             handleToggleArchiveSession(folder.id, sessionId, session.archived)
           }
           onDelete={(sessionId) => handleDeleteSession(folder.id, sessionId)}
-          onExport={(sessionId) => onExportSession?.(folder.id, sessionId)}
+          onExport={
+            node.archivedInTree ? undefined : (sessionId) => onExportSession?.(folder.id, sessionId)
+          }
           onRename={(sessionId, name) => handleRenameSession(folder.id, sessionId, name)}
           allSessions={activeSessions}
           hideArchiveAction={hideArchiveAction}
@@ -210,7 +203,7 @@ export function TreeView({
       <div className="rounded-lg border border-divider-primary bg-surface-elevated flex flex-col flex-1 min-h-0">
         <TreeViewHeader
           isDragging={!!activeFolderId}
-          canCreateFolderOrList={true}
+          canCreateFolderOrList={ready}
           showArchivedTemplates={showArchivedTemplates}
           showArchivedSessions={showArchivedSessions}
           hideArchivedTemplatesToggle={hideArchivedTemplatesToggle}
@@ -239,7 +232,9 @@ export function TreeView({
           onUpgradeClick={onUpgradeClick}
         />
 
-        {folderTree.length === 0 ? (
+        {!ready ? (
+          <output className="block p-8 text-center text-content-tertiary">Loading…</output>
+        ) : folderTree.length === 0 && sharedTree.length === 0 ? (
           <div className="p-8 text-center text-content-tertiary">
             <p>No lists yet.</p>
             <p className="mt-1 text-sm">Create a folder to organize your list items.</p>
@@ -265,6 +260,14 @@ export function TreeView({
                   />
                 </div>
               ))}
+              {sharedTree.length > 0 && (
+                <section aria-label="Shared with me" className="pt-2">
+                  <h2 className="px-2 py-1 text-xs font-medium uppercase text-content-tertiary">
+                    Shared with me
+                  </h2>
+                  {sharedTree.map(renderNode)}
+                </section>
+              )}
             </div>
           </div>
         )}

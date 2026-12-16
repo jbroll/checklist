@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { UpgradeBanner } from '@/components/billing';
 import { TreeView } from '@/components/tree';
 import { LoadingScreen } from '@/components/ui/loading';
-import { ItemLimitExceededError, useCheckListHierarchy } from '@/hooks';
+import { ItemLimitExceededError, useCheckListHierarchy, useOwnListCount } from '@/hooks';
 import { useDialogManager } from '@/lib/useDialogManager';
 import { useNavigationHistory } from '@/lib/useNavigationHistory';
 import { useTemplateNavigation } from '@/lib/useTemplateNavigation';
@@ -57,6 +57,8 @@ export function AppContainer({
     createdBy: author ?? 'anon',
   });
 
+  const listCount = useOwnListCount();
+
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [sessionExportData, setSessionExportData] = useState<SessionExportData | null>(null);
 
@@ -66,8 +68,12 @@ export function AppContainer({
 
   const handleAddFolder = async (name: string, isTemplate: boolean) => {
     try {
-      if (isTemplate && !subscriptionService.canCreateList(g)) {
-        throw new ItemLimitExceededError(subscriptionService.getMaxLists(g));
+      if (isTemplate) {
+        if (listCount === null)
+          throw new Error('A list was added before the folder tree was ready');
+        if (!subscriptionService.canCreateList(g, listCount)) {
+          throw new ItemLimitExceededError(subscriptionService.getMaxLists(g));
+        }
       }
       await addFolder(name, selectedFolderId ?? null, isTemplate ? 'template-folder' : 'folder');
     } catch (error) {
@@ -81,7 +87,8 @@ export function AppContainer({
   };
 
   const handleAddTemplateClick = () => {
-    if (subscriptionService.isAtListLimit(g)) {
+    if (listCount === null) throw new Error('A list was added before the folder tree was ready');
+    if (subscriptionService.isAtListLimit(g, listCount)) {
       setUpgradeReason(`${subscriptionService.getMaxLists(g)} list limit reached`);
       openDialog('showUpgrade');
     } else {
@@ -189,7 +196,7 @@ export function AppContainer({
             subscriptionTier: subscriptionService.getTierDisplayName(
               subscriptionService.getSubscriptionTier(g),
             ),
-            listCount: subscriptionService.countUserLists(g),
+            listCount: listCount ?? undefined,
             maxLists: subscriptionService.getMaxLists(g),
             onUpgradeClick: () => openDialog('showUpgrade'),
           }}
@@ -203,6 +210,7 @@ export function AppContainer({
           upgradeReason={upgradeReason}
           onUpgradeDialogClose={() => setUpgradeReason(undefined)}
           sessionExportData={sessionExportData}
+          listCount={listCount}
           templates={getAllTemplateFolders()}
           authCallbacks={{
             onSignOut,

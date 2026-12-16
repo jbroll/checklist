@@ -4,6 +4,10 @@ export interface TreeNode {
   folder: FolderRow;
   children: TreeNode[];
   level: number;
+  /** The folder or one above it is archived: only shown when archived rows are. */
+  archivedInTree: boolean;
+  /** This account can no longer read the folder. */
+  lost: boolean;
 }
 
 export interface TreeViewSelectionHandlers {

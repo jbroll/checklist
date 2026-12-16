@@ -5,13 +5,14 @@ import { makeGraph } from '@/test/rowboat';
 import { exportToJson } from './export/exportService';
 import {
   childrenOf,
+  countLists,
   createFolder,
   findById,
   isArchivedInTree,
+  listsIn,
   newFolderColumns,
   seedGroupId,
 } from './folderRows';
-import { countUserLists } from './subscriptionService';
 import { getAllTemplates } from './templateService';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -20,6 +21,30 @@ const folder = (id: string, parent_id: string | null, extra: Partial<FolderRow> 
   makeFolderRow({ id, name: id, type: 'folder', parent_id, ...extra });
 const list = (id: string, parent_id: string | null, extra: Partial<FolderRow> = {}) =>
   makeFolderRow({ id, name: id, parent_id, ...extra });
+
+const tree = (row: FolderRow, children: ReturnType<typeof tree>[] = []) => ({
+  ...row,
+  children,
+  lost: false,
+});
+
+describe('listsIn', () => {
+  it('finds lists at any depth, leaving out folders and archived lists', () => {
+    const tops = [
+      tree(folder('org', null), [
+        tree(list('deep', 'org')),
+        tree(list('gone', 'org', { archived: true })),
+      ]),
+      tree(list('top', null)),
+    ];
+    expect(listsIn(tops).map((l) => l.id)).toEqual(['deep', 'top']);
+  });
+
+  it('leaves out a list stored as archived: 1', () => {
+    const stored = { ...list('x', null), archived: 1 } as unknown as FolderRow;
+    expect(listsIn([tree(stored)])).toEqual([]);
+  });
+});
 
 describe('newFolderColumns', () => {
   it('gives each row its own lists', () => {
@@ -104,8 +129,13 @@ describe('a live list under an archived folder', () => {
     folder: [folder('old', null, { archived: true }), list('hidden', 'old'), list('live', null)],
   });
 
-  it('is not counted against the list limit', () => {
-    expect(countUserLists(g)).toBe(1);
+  it('is left out of the lists of a tree', () => {
+    const tops = [
+      tree(folder('old', null, { archived: true }), [tree(list('hidden', 'old'))]),
+      tree(list('live', null)),
+    ];
+    expect(listsIn(tops).map((l) => l.id)).toEqual(['live']);
+    expect(countLists(tops)).toBe(1);
   });
 
   it('is not listed as a template', () => {

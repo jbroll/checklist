@@ -10,9 +10,12 @@ import {
 import { useCallback, useState } from 'react';
 import type { FolderRow } from '@/schema/folder';
 
+const report = (move: Promise<void>) =>
+  void move.catch((error) => console.error('[TreeView] Error moving folder:', error));
+
 interface Args {
   findById: (id: string) => FolderRow | undefined;
-  moveNode: (id: string, newParentId: string | null) => Promise<void>;
+  moveNode: (id: string, newParentId: string | null, before?: string) => Promise<void>;
 }
 
 export function useTreeDragDrop({ findById, moveNode }: Args) {
@@ -43,6 +46,20 @@ export function useTreeDragDrop({ findById, moveNode }: Args) {
       const draggedFolder = findById(draggedFolderId);
       if (!draggedFolder) return;
 
+      if (overData?.type === 'reorder-zone') {
+        // A zone next to the folder itself is a drop where it already is.
+        if (overData.beforeItemId === draggedFolder.id || overData.afterItemId === draggedFolder.id)
+          return;
+        report(
+          moveNode(
+            draggedFolder.id,
+            (overData.parentId as string | undefined) ?? null,
+            overData.beforeItemId as string | undefined,
+          ),
+        );
+        return;
+      }
+
       let newParentId: string | null | undefined;
       if (overData?.path === '__ROOT_DROP_ZONE__') {
         newParentId = null;
@@ -53,12 +70,7 @@ export function useTreeDragDrop({ findById, moveNode }: Args) {
       if (newParentId === undefined) return;
       // A move to the same parent would put the folder last among its siblings.
       if (newParentId === draggedFolder.parent_id) return;
-
-      try {
-        void moveNode(draggedFolder.id, newParentId);
-      } catch (error) {
-        console.error('[TreeView] Error moving folder:', error);
-      }
+      report(moveNode(draggedFolder.id, newParentId));
     },
     [findById, moveNode],
   );

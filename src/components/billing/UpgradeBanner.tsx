@@ -9,10 +9,10 @@
 
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useOwnListCount } from '@/hooks/useOwnListCount';
 import { useRowboat } from '@/rowboat';
 import { storageKey } from '../../lib/brand';
 import {
-  countUserLists,
   getListsRemaining,
   getMaxLists,
   getSubscriptionTier,
@@ -30,6 +30,7 @@ const DISMISS_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export function UpgradeBanner({ onUpgradeClick }: UpgradeBannerProps) {
   const g = useRowboat();
+  const currentCount = useOwnListCount();
   const [dismissed, setDismissed] = useState(true); // Start hidden, show after check
 
   useEffect(() => {
@@ -57,11 +58,10 @@ export function UpgradeBanner({ onUpgradeClick }: UpgradeBannerProps) {
   const tier = getSubscriptionTier(g);
   if (tier !== 'free') return null;
 
-  if (!isApproachingLimit(g)) return null;
+  if (currentCount === null || !isApproachingLimit(g, currentCount)) return null;
 
-  const currentCount = countUserLists(g);
   const maxLists = getMaxLists(g);
-  const remaining = getListsRemaining(g);
+  const remaining = getListsRemaining(g, currentCount);
 
   return (
     <div className="bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800 px-4 py-2">

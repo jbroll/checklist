@@ -4,6 +4,7 @@ export {
   RowboatProvider,
   signOut,
   useAuthor,
+  useFolderTree,
   usePort,
   useRowboat,
   useSelect,

@@ -87,7 +87,7 @@ export function TreeViewHeader({
   onInstallApp,
   onAbout,
   subscriptionTier = 'Free',
-  listCount = 0,
+  listCount,
   maxLists = 3,
   onUpgradeClick,
 }: TreeViewHeaderProps) {
@@ -230,7 +230,7 @@ export function TreeViewHeader({
                         <Zap className="mr-2 h-4 w-4 text-green-600" />
                         <span className="flex-1">Upgrade Plan</span>
                         <span className="ml-4 text-xs text-content-tertiary">
-                          {subscriptionTier} {listCount}/{maxLists}
+                          {subscriptionTier} {listCount ?? '…'}/{maxLists}
                         </span>
                       </DropdownMenuItem>
                     )}

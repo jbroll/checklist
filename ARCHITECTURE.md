@@ -60,6 +60,20 @@ Archiving writes the folder's own row only. Readers treat a folder as archived w
 above it is (`isArchivedInTree` in `src/services/folderRows.ts`), so unarchiving a folder brings back
 everything under it that was not archived on its own.
 
+The tree view reads `useFolderTree('folder')`. Its `mine` holds the tops of the account's own trees and
+its `shared` holds every other visible top, such as a list shared from inside a folder the person
+cannot see. The tree shows `mine`, then a "Shared with me" section when `shared` has anything to
+show. While `ready` is false it shows a loading state, because the tree holds only what was made on
+this device until the first pull. Siblings sort by `sort_key`. A drop between two siblings moves the
+folder `before` the sibling after the drop zone, and a drop where the folder already is writes
+nothing.
+
+The list limit counts the lists in `mine` that are neither archived nor under an archived folder
+(`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so
+`subscriptionService` takes the count as an argument and the screens that show or check it wait for
+it. `getAllTemplateFolders` lists own and shared lists, leaving out archived ones and lists under an
+archived folder, so Export is not offered on sessions of those.
+
 `TemplateItem` (category/item tree, `path`-based) and `SessionData` (per-item `itemStates`, view
 mode, counts) are the element schemas of the ordered columns. Read-side parsing lives in
 `src/schema/folder.ts` / `folderData.ts` / `userSettingsData.ts`.

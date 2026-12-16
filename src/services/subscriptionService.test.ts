@@ -2,14 +2,12 @@
  * SubscriptionService Unit Tests (rowboat port, slice-2)
  *
  * Subscription/preference state lives in the `user_settings` singleton row; template-folder counts
- * come from the `folder` table. Tests run against an in-memory `makeGraph()` graph — no sync, no
+ * are passed in by callers. Tests run against an in-memory `makeGraph()` graph — no sync, no
  * React. A brand-new user has NO settings row, which is the DESIGNED default state (→ free/beta).
  */
 
 import type { Row } from '@jbroll/rowboat-schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FolderRow } from '@/schema/folder';
-import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import type { UserSettingsRow } from '../../shared/schema.js';
 import {
@@ -68,26 +66,13 @@ function settingsRow(input: SettingsInput): UserSettingsRow {
   };
 }
 
-let nextFolderId = 0;
-/** Build a complete non-archived template-folder row (all required Folder columns present). */
-function templateFolderRow(): FolderRow {
-  nextFolderId += 1;
-  const id = `f${nextFolderId}`;
-  return makeFolderRow({
-    id,
-    owner_group_id: 'g1',
-    name: `Template ${id}`,
-  });
-}
-
 /**
  * Build a graph. Pass `settings` to seed the user_settings singleton (omit for a brand-new user
- * with no row → free/beta defaults). `lists` seeds that many template folders.
+ * with no row → free/beta defaults).
  */
-function makeAccount(settings?: SettingsInput, lists = 0): Graph {
+function makeAccount(settings?: SettingsInput): Graph {
   const seed: Record<string, Row[]> = {};
   if (settings) seed.user_settings = [settingsRow(settings)];
-  if (lists > 0) seed.folder = Array.from({ length: lists }, () => templateFolderRow());
   return makeGraph(seed);
 }
 
@@ -197,106 +182,106 @@ describe('SubscriptionService', () => {
 
   describe('isAtListLimit', () => {
     it('should return true when at limit (non-beta free user)', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 3);
-      expect(isAtListLimit(g)).toBe(true);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(isAtListLimit(g, 3)).toBe(true);
     });
 
     it('should return true when over limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 5);
-      expect(isAtListLimit(g)).toBe(true);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(isAtListLimit(g, 5)).toBe(true);
     });
 
     it('should return false when under limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 2);
-      expect(isAtListLimit(g)).toBe(false);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(isAtListLimit(g, 2)).toBe(false);
     });
 
     it('should return false for unlimited tier', () => {
-      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' }, 1000);
-      expect(isAtListLimit(g)).toBe(false);
+      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' });
+      expect(isAtListLimit(g, 1000)).toBe(false);
     });
 
     it('should use plus limits for beta users', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'beta' }, 3);
-      expect(isAtListLimit(g)).toBe(false); // Beta gets plus limits (30)
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'beta' });
+      expect(isAtListLimit(g, 3)).toBe(false); // Beta gets plus limits (30)
     });
   });
 
   describe('canCreateList', () => {
     it('should return true when under limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 2);
-      expect(canCreateList(g)).toBe(true);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(canCreateList(g, 2)).toBe(true);
     });
 
     it('should return false when at limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 3);
-      expect(canCreateList(g)).toBe(false);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(canCreateList(g, 3)).toBe(false);
     });
 
     it('should return true for unlimited tier', () => {
-      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' }, 999);
-      expect(canCreateList(g)).toBe(true);
+      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' });
+      expect(canCreateList(g, 999)).toBe(true);
     });
 
     it('should allow more lists for beta users', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'beta' }, 29);
-      expect(canCreateList(g)).toBe(true); // Under plus limit of 30
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'beta' });
+      expect(canCreateList(g, 29)).toBe(true); // Under plus limit of 30
     });
   });
 
   describe('getListsRemaining', () => {
     it('should return correct remaining count', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 1);
-      expect(getListsRemaining(g)).toBe(2); // 3 - 1 = 2
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(getListsRemaining(g, 1)).toBe(2); // 3 - 1 = 2
     });
 
     it('should return 0 when at or over limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 5);
-      expect(getListsRemaining(g)).toBe(0);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(getListsRemaining(g, 5)).toBe(0);
     });
 
     it('should return -1 for unlimited tier', () => {
       const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' });
-      expect(getListsRemaining(g)).toBe(-1);
+      expect(getListsRemaining(g, 0)).toBe(-1);
     });
   });
 
   describe('getUsagePercentage', () => {
     it('should return correct percentage', () => {
-      const g = makeAccount({ subscriptionTier: 'plus', subscriptionStatus: 'active' }, 9); // 30 max
-      expect(getUsagePercentage(g)).toBe(30);
+      const g = makeAccount({ subscriptionTier: 'plus', subscriptionStatus: 'active' }); // 30 max
+      expect(getUsagePercentage(g, 9)).toBe(30);
     });
 
     it('should cap at 100%', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 10); // 3 max
-      expect(getUsagePercentage(g)).toBe(100);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }); // 3 max
+      expect(getUsagePercentage(g, 10)).toBe(100);
     });
 
     it('should return 0 for unlimited tier', () => {
-      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' }, 100);
-      expect(getUsagePercentage(g)).toBe(0);
+      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' });
+      expect(getUsagePercentage(g, 100)).toBe(0);
     });
   });
 
   describe('isApproachingLimit', () => {
     it('should return true at 80% usage', () => {
-      const g = makeAccount({ subscriptionTier: 'plus', subscriptionStatus: 'active' }, 24); // 80%
-      expect(isApproachingLimit(g)).toBe(true);
+      const g = makeAccount({ subscriptionTier: 'plus', subscriptionStatus: 'active' }); // 80%
+      expect(isApproachingLimit(g, 24)).toBe(true);
     });
 
     it('should return true at 100% usage', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 3);
-      expect(isApproachingLimit(g)).toBe(true);
+      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
+      expect(isApproachingLimit(g, 3)).toBe(true);
     });
 
     it('should return false below 80% usage', () => {
-      const g = makeAccount({ subscriptionTier: 'plus', subscriptionStatus: 'active' }, 21); // 70%
-      expect(isApproachingLimit(g)).toBe(false);
+      const g = makeAccount({ subscriptionTier: 'plus', subscriptionStatus: 'active' }); // 70%
+      expect(isApproachingLimit(g, 21)).toBe(false);
     });
 
     it('should return false for unlimited tier', () => {
-      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' }, 1000);
-      expect(isApproachingLimit(g)).toBe(false);
+      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' });
+      expect(isApproachingLimit(g, 1000)).toBe(false);
     });
   });
 
@@ -497,10 +482,9 @@ describe('SubscriptionService - Backend Integration', () => {
 
   describe('recordUsageToBackend', () => {
     it('should send usage data to backend', async () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' }, 5);
       mockFetch.mockResolvedValueOnce({ ok: true });
 
-      await recordUsageToBackend(g);
+      await recordUsageToBackend(5);
 
       expect(mockFetch).toHaveBeenCalledWith('/api/billing/usage', {
         method: 'POST',
@@ -511,11 +495,10 @@ describe('SubscriptionService - Backend Integration', () => {
     });
 
     it('should handle errors silently', async () => {
-      const g = makeAccount();
       mockFetch.mockRejectedValueOnce(new Error('Network error'));
 
       // Should not throw
-      await recordUsageToBackend(g);
+      await recordUsageToBackend(5);
     });
   });
 

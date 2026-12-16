@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getActiveGraph, makeGraph, setActiveGraph } from '@/test/rowboat';
+import { childrenOf } from '@/services/folderRows';
+import { makeFolderRow } from '@/test/folderRow';
+import { getActiveGraph, makeGraph, setActiveGraph, setTreeControl } from '@/test/rowboat';
 import { useCheckListHierarchy } from '../useCheckListHierarchy';
 
 vi.mock('@/rowboat', async () => {
@@ -11,11 +13,7 @@ vi.mock('@/rowboat', async () => {
 const CREATED_BY = 'user-1';
 
 function setup() {
-  const { result, rerender } = renderHook(
-    ({ showArchived }: { showArchived: boolean }) =>
-      useCheckListHierarchy({ createdBy: CREATED_BY, showArchived }),
-    { initialProps: { showArchived: false } },
-  );
+  const { result } = renderHook(() => useCheckListHierarchy({ createdBy: CREATED_BY }));
   const add = async (name: string, parentId: string | null = null, type = 'folder') => {
     let id = '';
     await act(async () => {
@@ -23,13 +21,15 @@ function setup() {
     });
     return id;
   };
-  const names = (parentId: string | null) => result.current.childrenOf(parentId).map((f) => f.name);
-  return { result, rerender, add, names };
+  const names = (parentId: string | null) =>
+    childrenOf(getActiveGraph(), parentId).map((f) => f.name);
+  return { result, add, names };
 }
 
 describe('useCheckListHierarchy', () => {
   beforeEach(() => {
     setActiveGraph(makeGraph());
+    setTreeControl({});
   });
 
   it('addFolder creates a folder in its own group, without a server request', async () => {
@@ -51,7 +51,6 @@ describe('useCheckListHierarchy', () => {
       sessions: [],
     });
     expect(childRow?.owner_group_id).not.toBe(parentRow?.owner_group_id);
-    expect(result.current.folders.map((f) => f.id)).toEqual([parent]);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
@@ -68,11 +67,11 @@ describe('useCheckListHierarchy', () => {
     await expect(result.current.addFolder('Lost', 'gone', 'folder')).rejects.toThrow(/gone/);
   });
 
-  it('renameNode reflects in folders', async () => {
+  it('renameNode renames the folder', async () => {
     const { result, add } = setup();
     const id = await add('Old Name');
     await act(() => result.current.renameNode(id, 'New Name'));
-    expect(result.current.folders.map((f) => f.name)).toEqual(['New Name']);
+    expect(result.current.findById(id)?.name).toBe('New Name');
   });
 
   it('moveNode reparents and sorts last', async () => {
@@ -96,29 +95,28 @@ describe('useCheckListHierarchy', () => {
   });
 
   it.each([
-    [0, ['C', 'A', 'B']],
-    [1, ['A', 'C', 'B']],
-    [2, ['A', 'B', 'C']],
-  ])('moveNodeToIndex puts the last of three siblings at %i', async (index, expected) => {
+    ['first', 'A', ['C', 'A', 'B']],
+    ['between', 'B', ['A', 'C', 'B']],
+  ])('moveNode puts the last of three siblings %s with before', async (_name, before, expected) => {
     const { result, add, names } = setup();
-    await add('A');
-    await add('B');
+    const ids: Record<string, string> = {};
+    ids.A = await add('A');
+    ids.B = await add('B');
     const c = await add('C');
 
-    await act(() => result.current.moveNodeToIndex(c, null, index));
+    await act(() => result.current.moveNode(c, null, ids[before]));
 
     expect(names(null)).toEqual(expected);
-    expect(result.current.folders.map((f) => f.name)).toEqual(expected);
   });
 
-  it('moveNodeToIndex places a folder before a sibling under another parent', async () => {
+  it('moveNode places a folder before a sibling under another parent', async () => {
     const { result, add, names } = setup();
     const parent = await add('Parent');
     await add('A', parent);
-    await add('B', parent);
+    const b = await add('B', parent);
     const moved = await add('Moved');
 
-    await act(() => result.current.moveNodeToIndex(moved, parent, 1));
+    await act(() => result.current.moveNode(moved, parent, b));
 
     expect(names(parent)).toEqual(['A', 'Moved', 'B']);
   });
@@ -133,25 +131,38 @@ describe('useCheckListHierarchy', () => {
     await act(() => result.current.deleteNode(top));
 
     expect(removeSpy.mock.calls.map(([id]) => id)).toEqual([leaf, mid, top]);
-    expect(result.current.folders).toEqual([]);
   });
 
-  it('archiveNode and unarchiveNode write the row alone, and folders honors showArchived', async () => {
-    const { result, rerender, add } = setup();
+  it('archiveNode and unarchiveNode write the row alone', async () => {
+    const { result, add } = setup();
     const id = await add('Archivable');
     const child = await add('Child', id);
 
     await act(() => result.current.archiveNode(id));
-
     expect(result.current.findById(id)?.archived).toBe(true);
     expect(result.current.findById(child)?.archived).toBe(false);
-    expect(result.current.folders).toEqual([]);
-
-    rerender({ showArchived: true });
-    expect(result.current.folders.map((f) => f.id)).toEqual([id]);
 
     await act(() => result.current.unarchiveNode(id));
     expect(result.current.findById(id)?.archived).toBe(false);
+  });
+
+  it('getAllTemplateFolders leaves out archived lists and lists under an archived folder', async () => {
+    const { result, add } = setup();
+    const live = await add('Live', null, 'template-folder');
+    const archived = await add('Archived', null, 'template-folder');
+    const old = await add('Old');
+    await add('Hidden', old, 'template-folder');
+    await act(() => result.current.archiveNode(archived));
+    await act(() => result.current.archiveNode(old));
+
+    expect(result.current.getAllTemplateFolders().map((f) => f.id)).toEqual([live]);
+  });
+
+  it('getAllTemplateFolders includes lists shared with the person', () => {
+    setActiveGraph(makeGraph({ folder: [makeFolderRow({ id: 'shared', name: 'Shared' })] }));
+    setTreeControl({ sharedTops: ['shared'] });
+    const { result } = setup();
+    expect(result.current.getAllTemplateFolders().map((f) => f.id)).toEqual(['shared']);
   });
 
   it('generateUniqueName numbers a taken name among its siblings', async () => {
@@ -162,17 +173,5 @@ describe('useCheckListHierarchy', () => {
     await add('List (2)', parent);
     expect(result.current.generateUniqueName('List', parent)).toBe('List (3)');
     expect(result.current.generateUniqueName('List', null)).toBe('List');
-  });
-
-  it('folders reflects a mutation that lands in the same millisecond as create', async () => {
-    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    try {
-      const { result, add } = setup();
-      const id = await add('Same MS');
-      await act(() => result.current.archiveNode(id));
-      expect(result.current.folders).toEqual([]);
-    } finally {
-      nowSpy.mockRestore();
-    }
   });
 });

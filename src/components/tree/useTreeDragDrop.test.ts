@@ -8,8 +8,10 @@ const rows = [
   makeFolderRow({ id: 'top', type: 'folder', parent_id: null }),
   makeFolderRow({ id: 'other', type: 'folder', parent_id: null }),
   makeFolderRow({ id: 'nested', parent_id: 'top' }),
+  makeFolderRow({ id: 'second', parent_id: 'top' }),
 ];
 const ROOT = { path: '__ROOT_DROP_ZONE__' };
+const zone = (data: Record<string, unknown>) => ({ type: 'reorder-zone', ...data });
 const onFolder = (folderId: string) => ({ isFolder: true, folderId });
 
 function drop(folderId: string, target: Record<string, unknown>) {
@@ -37,5 +39,42 @@ describe('useTreeDragDrop', () => {
     ['the root', ROOT, null],
   ])('moves a nested folder to %s', (_name, target, parentId) => {
     expect(drop('nested', target)).toHaveBeenCalledWith('nested', parentId);
+  });
+
+  describe('on a zone between siblings', () => {
+    it('reorders within the same parent', () => {
+      const target = zone({ beforeItemId: 'nested', parentId: 'top' });
+      expect(drop('second', target)).toHaveBeenCalledWith('second', 'top', 'nested');
+    });
+
+    it('moves to the end of another parent, with no sibling to go before', () => {
+      const target = zone({ afterItemId: 'nested', parentId: 'top' });
+      expect(drop('other', target)).toHaveBeenCalledWith('other', 'top', undefined);
+    });
+
+    it('moves to the top level before a sibling', () => {
+      const target = zone({ beforeItemId: 'other' });
+      expect(drop('nested', target)).toHaveBeenCalledWith('nested', null, 'other');
+    });
+
+    it.each([
+      [
+        'on the zone before itself',
+        'second',
+        zone({ afterItemId: 'nested', beforeItemId: 'second', parentId: 'top' }),
+      ],
+      [
+        'on the zone after itself',
+        'nested',
+        zone({ afterItemId: 'nested', beforeItemId: 'second', parentId: 'top' }),
+      ],
+      [
+        'on the zone before itself, first',
+        'nested',
+        zone({ beforeItemId: 'nested', parentId: 'top' }),
+      ],
+    ])('writes nothing for a drop %s', (_name, id, target) => {
+      expect(drop(id, target)).not.toHaveBeenCalled();
+    });
   });
 });

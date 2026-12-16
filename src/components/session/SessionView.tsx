@@ -218,8 +218,7 @@ export function SessionView({
   // `view_template_category_expanded` is a json column (string on the wire) — parse it, and
   // the `?? {}` default for "nothing customized yet" must be a stable-by-VALUE comparison
   // (isEqual), not a fresh object every call: useSyncExternalStore's default Object.is never
-  // matches a freshly-minted `{}`/parsed object, which infinite-loops the render (same failure
-  // mode documented on TreeView's `arraysEqualById`).
+  // matches a freshly-minted `{}`/parsed object, which infinite-loops the render.
   const templateCategoryExpanded: Record<string, boolean> = useSelect(() => {
     const settingsRow = g.user_settings.all()[0]?.$data;
     if (!settingsRow) return EMPTY_CATEGORY_EXPANDED;

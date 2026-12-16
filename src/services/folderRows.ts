@@ -114,3 +114,22 @@ export function isArchivedInTree(g: Graph, id: string): boolean {
   if (!node) throw new Error(`folder ${id} not found`);
   return [node, ...node.$closure('parent')].some((n) => coerceBool(n.$data.archived));
 }
+
+interface TreeTop extends RawFolderRow {
+  children: TreeTop[];
+}
+
+/** The lists of Rowboat's folder trees that are neither archived nor under an archived folder. */
+export function listsIn(tops: TreeTop[]): FolderRow[] {
+  return tops.flatMap((top): FolderRow[] => {
+    const { children, ...raw } = top;
+    const row = parseFolderRow(raw);
+    if (row.archived) return [];
+    const below = listsIn(children);
+    return row.type === 'template-folder' ? [row, ...below] : below;
+  });
+}
+
+export function countLists(tops: TreeTop[]): number {
+  return listsIn(tops).length;
+}

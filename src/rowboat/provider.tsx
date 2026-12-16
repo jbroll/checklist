@@ -24,7 +24,7 @@ const rowboat = createSyncedRowboat({
   provision,
 });
 
-export const { useRowboat, useSelect, usePort, useAuthor, signOut } = rowboat;
+export const { useRowboat, useSelect, usePort, useAuthor, useFolderTree, signOut } = rowboat;
 
 function StoreUpgradeBlocked() {
   return (
