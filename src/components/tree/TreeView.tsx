@@ -1,7 +1,7 @@
 import { closestCenter, DndContext, DragOverlay } from '@dnd-kit/core';
 import { useCallback, useMemo, useState } from 'react';
 import { InstallInstructionsDialog } from '@/components/ui/InstallInstructionsDialog';
-import { isTemplateFolder, useCheckListHierarchy } from '@/hooks';
+import { isTemplateFolder, useCheckListHierarchy, useFolder } from '@/hooks';
 import { usePWAInstall } from '@/lib/usePWAInstall';
 import { useFolderTree, usePort } from '@/rowboat';
 import { FolderNodeView } from './FolderNodeView';
@@ -19,6 +19,9 @@ import type {
 } from './treeTypes';
 import { useTreeActions } from './useTreeActions';
 import { useTreeDragDrop } from './useTreeDragDrop';
+
+const idsIn = (tops: { id: string; children: unknown[] }[]): Set<string> =>
+  new Set(tops.flatMap((top) => [top.id, ...idsIn(top.children as typeof tops)]));
 
 interface TreeViewProps {
   selectedTemplateId?: string | null;
@@ -63,6 +66,8 @@ export function TreeView({
 
   const { mine, shared, ready } = useFolderTree('folder');
 
+  const ownIds = useMemo(() => idsIn(mine), [mine]);
+
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [showArchivedTemplates, setShowArchivedTemplates] = useState(false);
 
@@ -85,12 +90,9 @@ export function TreeView({
     handleDragOver,
     handleDragEnd,
     handleDragCancel,
-  } = useTreeDragDrop({ findById, moveNode });
+  } = useTreeDragDrop({ findById, isOwn: (id) => ownIds.has(id), moveNode });
 
-  const selectedFolder = useMemo(() => {
-    if (!selectedFolderId) return null;
-    return findById(selectedFolderId) ?? null;
-  }, [selectedFolderId, findById]);
+  const selectedFolder = useFolder(selectedFolderId ?? null) ?? null;
 
   const {
     handleToggleFolderExpand,

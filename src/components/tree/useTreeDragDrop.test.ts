@@ -10,6 +10,12 @@ const rows = [
   makeFolderRow({ id: 'nested', parent_id: 'top' }),
   makeFolderRow({ id: 'second', parent_id: 'top' }),
 ];
+const shared = [
+  makeFolderRow({ id: 'sharedTop', type: 'folder', parent_id: null }),
+  makeFolderRow({ id: 'orphan', parent_id: 'not-visible' }),
+  makeFolderRow({ id: 'sharedChild', parent_id: 'sharedTop' }),
+];
+const OWN = new Set(rows.map((r) => r.id));
 const ROOT = { path: '__ROOT_DROP_ZONE__' };
 const zone = (data: Record<string, unknown>) => ({ type: 'reorder-zone', ...data });
 const onFolder = (folderId: string) => ({ isFolder: true, folderId });
@@ -17,7 +23,11 @@ const onFolder = (folderId: string) => ({ isFolder: true, folderId });
 function drop(folderId: string, target: Record<string, unknown>) {
   const moveNode = vi.fn().mockResolvedValue(undefined);
   const { result } = renderHook(() =>
-    useTreeDragDrop({ findById: (id) => rows.find((r) => r.id === id), moveNode }),
+    useTreeDragDrop({
+      findById: (id) => [...rows, ...shared].find((r) => r.id === id),
+      isOwn: (id) => OWN.has(id),
+      moveNode,
+    }),
   );
   result.current.handleDragEnd({
     active: { data: { current: { folderId } } },
@@ -76,5 +86,27 @@ describe('useTreeDragDrop', () => {
     ])('writes nothing for a drop %s', (_name, id, target) => {
       expect(drop(id, target)).not.toHaveBeenCalled();
     });
+  });
+
+  describe.each([
+    ['a shared top', 'sharedTop'],
+    ['a shared folder whose parent is not visible', 'orphan'],
+    ['a folder inside a shared tree', 'sharedChild'],
+  ])('dragging %s', (_name, id) => {
+    it.each([
+      ['the root', ROOT],
+      ['a top-level zone', zone({ beforeItemId: 'other' })],
+      ['the last top-level zone', zone({ afterItemId: 'other' })],
+    ])('does not move it to %s', (_target, target) => {
+      expect(drop(id, target)).not.toHaveBeenCalled();
+    });
+  });
+
+  it('still reorders an own folder at the top level', () => {
+    expect(drop('nested', zone({ beforeItemId: 'other' }))).toHaveBeenCalledWith(
+      'nested',
+      null,
+      'other',
+    );
   });
 });

@@ -161,13 +161,23 @@ interface TreeControl {
   ready: boolean;
   /** Rows that `useFolderTree` reports as tops of `shared`, whatever their `parent_id`. */
   sharedTops: Set<string>;
+  /** The tree keeps the rows of its first read, as when its own read lags behind the graph. */
+  frozen: boolean;
 }
 
-let treeControl: TreeControl = { ready: true, sharedTops: new Set() };
+let treeControl: TreeControl = { ready: true, sharedTops: new Set(), frozen: false };
+let frozenRows: Row[] | null = null;
 
 /** Replaces what the `useFolderTree` stand-in reports; call it before rendering, `{}` to reset. */
-export function setTreeControl(control: Partial<{ ready: boolean; sharedTops: string[] }>): void {
-  treeControl = { ready: control.ready ?? true, sharedTops: new Set(control.sharedTops) };
+export function setTreeControl(
+  control: Partial<{ ready: boolean; sharedTops: string[]; frozen: boolean }>,
+): void {
+  frozenRows = null;
+  treeControl = {
+    ready: control.ready ?? true,
+    sharedTops: new Set(control.sharedTops),
+    frozen: control.frozen ?? false,
+  };
 }
 
 interface MockFolderNode extends RawFolderRow {
@@ -183,7 +193,12 @@ function useFolderTreeMock(_table: string) {
   const g = getActiveGraph();
   const rows = useRawSelect(
     g,
-    () => g.folder.all().map((n) => n.$data),
+    () => {
+      const current = g.folder.all().map((n) => n.$data);
+      if (!treeControl.frozen) return current;
+      frozenRows ??= current;
+      return frozenRows as typeof current;
+    },
     (a, b) => JSON.stringify(a) === JSON.stringify(b),
   );
   const { ready, sharedTops } = treeControl;

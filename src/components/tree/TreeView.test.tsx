@@ -1,5 +1,7 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionData } from '@/schema/folder';
 import { makeFolderRow } from '@/test/folderRow';
 import { renderWithRowboat, setTreeControl } from '@/test/rowboat';
 import { TreeView } from './TreeView';
@@ -57,5 +59,55 @@ describe('TreeView', () => {
   it('shows the empty text for a ready tree with nothing in it', () => {
     show([]);
     expect(screen.getByText('No lists yet.')).toBeInTheDocument();
+  });
+
+  describe('Export on a session', () => {
+    const session = (name: string): SessionData => ({
+      id: `s-${name}`,
+      name,
+      itemStates: {},
+      archived: false,
+      categoryExpanded: {},
+      viewMode: 'flat',
+      selectedCount: 0,
+      checkedCount: 0,
+      remainingCount: 0,
+      createdAt: 1,
+      lastActivityAt: 1,
+    });
+
+    async function exportOffered(name: string): Promise<boolean> {
+      const user = userEvent.setup();
+      let el = screen.getByText(name);
+      while (!within(el).queryByRole('button', { name: 'More options' })) {
+        el = el.parentElement as HTMLElement;
+      }
+      await user.click(within(el).getByRole('button', { name: 'More options' }));
+      return screen.queryByRole('menuitem', { name: 'Export' }) !== null;
+    }
+
+    async function showArchived() {
+      const user = userEvent.setup();
+      await user.click(screen.getAllByRole('button', { name: 'More options' })[0]);
+      await user.click(screen.getByRole('menuitemcheckbox', { name: /Show Archived Lists/ }));
+      await user.keyboard('{Escape}');
+    }
+
+    beforeEach(() => {
+      show([
+        row('old', { type: 'folder', archived: true }),
+        row('hidden', { parent_id: 'old', sessions: [session('Archived run')] }),
+        row('live', { sessions: [session('Live run')] }),
+      ]);
+    });
+
+    it('is offered for a list that is not archived', async () => {
+      expect(await exportOffered('Live run')).toBe(true);
+    });
+
+    it('is not offered for a list under an archived folder', async () => {
+      await showArchived();
+      expect(await exportOffered('Archived run')).toBe(false);
+    });
   });
 });

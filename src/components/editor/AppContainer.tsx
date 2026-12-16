@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { UpgradeBanner } from '@/components/billing';
 import { TreeView } from '@/components/tree';
 import { LoadingScreen } from '@/components/ui/loading';
-import { ItemLimitExceededError, useCheckListHierarchy, useOwnListCount } from '@/hooks';
+import { ItemLimitExceededError, useCheckListHierarchy, useFolder, useOwnListCount } from '@/hooks';
 import { useDialogManager } from '@/lib/useDialogManager';
 import { useNavigationHistory } from '@/lib/useNavigationHistory';
 import { useTemplateNavigation } from '@/lib/useTemplateNavigation';
@@ -53,7 +53,7 @@ export function AppContainer({
     replaceState({ view: 'main' });
   }, [replaceState]);
 
-  const { addFolder, findById, getAllTemplateFolders } = useCheckListHierarchy({
+  const { addFolder, getAllTemplateFolders } = useCheckListHierarchy({
     createdBy: author ?? 'anon',
   });
 
@@ -62,7 +62,8 @@ export function AppContainer({
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [sessionExportData, setSessionExportData] = useState<SessionExportData | null>(null);
 
-  const selectedFolder = selectedFolderId ? (findById(selectedFolderId) ?? null) : null;
+  const selectedFolder = useFolder(selectedFolderId ?? null) ?? null;
+  const sessionTemplate = useFolder(navState.view === 'session' ? navState.templateId : null);
   const importParentFolder =
     selectedFolder && selectedFolder.type === 'folder' ? selectedFolder : undefined;
 
@@ -137,7 +138,6 @@ export function AppContainer({
   // If viewing a shopping session, show SessionView — driven by navState so browser
   // back/forward toggle the tree↔session view.
   if (navState.view === 'session') {
-    const sessionTemplate = findById(navState.templateId);
     if (sessionTemplate) {
       return (
         <Suspense fallback={<LoadingScreen />}>

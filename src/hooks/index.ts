@@ -15,4 +15,5 @@ export {
   isTemplateFolder,
   useCheckListHierarchy,
 } from './useCheckListHierarchy';
+export { useFolder } from './useFolder';
 export { useOwnListCount } from './useOwnListCount';

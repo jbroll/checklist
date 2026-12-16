@@ -15,10 +15,12 @@ const report = (move: Promise<void>) =>
 
 interface Args {
   findById: (id: string) => FolderRow | undefined;
+  /** Whether the folder is in one of the account's own trees. */
+  isOwn: (id: string) => boolean;
   moveNode: (id: string, newParentId: string | null, before?: string) => Promise<void>;
 }
 
-export function useTreeDragDrop({ findById, moveNode }: Args) {
+export function useTreeDragDrop({ findById, isOwn, moveNode }: Args) {
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -46,6 +48,12 @@ export function useTreeDragDrop({ findById, moveNode }: Args) {
       const draggedFolder = findById(draggedFolderId);
       if (!draggedFolder) return;
 
+      const toTopLevel =
+        overData?.path === '__ROOT_DROP_ZONE__' ||
+        (overData?.type === 'reorder-zone' && !overData.parentId);
+      // The top level is the account's own: a shared folder has no place there.
+      if (toTopLevel && !isOwn(draggedFolder.id)) return;
+
       if (overData?.type === 'reorder-zone') {
         // A zone next to the folder itself is a drop where it already is.
         if (overData.beforeItemId === draggedFolder.id || overData.afterItemId === draggedFolder.id)
@@ -72,7 +80,7 @@ export function useTreeDragDrop({ findById, moveNode }: Args) {
       if (newParentId === draggedFolder.parent_id) return;
       report(moveNode(draggedFolder.id, newParentId));
     },
-    [findById, moveNode],
+    [findById, isOwn, moveNode],
   );
 
   const handleDragCancel = useCallback(() => {
