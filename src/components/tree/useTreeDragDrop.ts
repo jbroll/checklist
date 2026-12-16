@@ -51,6 +51,8 @@ export function useTreeDragDrop({ findById, moveNode }: Args) {
       }
 
       if (newParentId === undefined) return;
+      // A move to the same parent would put the folder last among its siblings.
+      if (newParentId === draggedFolder.parent_id) return;
 
       try {
         void moveNode(draggedFolder.id, newParentId);

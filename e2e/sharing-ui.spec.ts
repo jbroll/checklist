@@ -86,6 +86,15 @@ test.describe('Share Dialog UI', () => {
       });
     });
 
+    // Unmocked, this fails without a sign-in, and that error replaces the one a test looks for.
+    await page.route('**/api/shares/targets/*/access', (route) => {
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ grants: [], invites: [] }),
+      });
+    });
+
     // Go to test page and create a folder
     await page.goto('/test');
     await page.waitForFunction(() => window.__testServices !== undefined, {

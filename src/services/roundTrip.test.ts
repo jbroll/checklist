@@ -134,6 +134,29 @@ describe('JSON export → import round trip', () => {
     expect(restored.id).not.toBe('deleted');
   });
 
+  it('keeps the view state of the originals when a backup is imported beside them', async () => {
+    const g = makeGraph({
+      folder: [folder('org', 'Home', 'folder'), folder('tpl', 'Groceries', 'template-folder')],
+      user_settings: [
+        settingsRow('user-1', {
+          view_folder_expanded: { org: true },
+          view_template_category_expanded: { tpl: { produce: false } },
+        }),
+      ],
+    });
+
+    const result = await importJson(g, JSON.stringify(exportAllFolders(g)), ctx());
+
+    const idOf = (name: string) => childrenOf(g, null).find((f) => f.name === name)?.id ?? '';
+    expect(result.success).toBe(true);
+    const settings = parseUserSettingsRow(g.user_settings.all()[0].$data);
+    expect(settings.view_folder_expanded).toEqual({ org: true, [idOf('Home (1)')]: true });
+    expect(settings.view_template_category_expanded).toEqual({
+      tpl: { produce: false },
+      [idOf('Groceries (1)')]: { produce: false },
+    });
+  });
+
   it('preserves the full schema: tree, notes, sessions, settings, user_settings', async () => {
     const g = makeGraph({
       folder: [

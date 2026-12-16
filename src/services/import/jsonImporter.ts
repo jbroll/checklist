@@ -13,6 +13,7 @@
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import { generateId } from '../../lib/utils';
 import type { ItemState, SessionData, schema, TemplateItem } from '../../schema/folder';
+import { parseUserSettingsRow } from '../../schema/userSettingsData';
 import { createChildPath } from '../../utils/pathUtils';
 import type {
   ExportedData,
@@ -434,15 +435,22 @@ async function importUserSettings(
 ): Promise<void> {
   if (!exported) return;
   await ensureUserSettings(g, ctx.createdBy, ctx.createdBy);
-  const settings = g.user_settings.all()[0]?.$data;
-  if (!settings) return;
+  const row = g.user_settings.all()[0]?.$data;
+  if (!row) return;
+  const settings = parseUserSettingsRow(row);
   const byNewFolderId = <T>(state: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(state).map(([id, v]) => [folderIdMap.get(id) ?? id, v]));
   await g.user_settings.update(settings.id, {
     default_autocomplete_domain: exported.defaultAutocompleteDomain,
     enable_auto_categorization: exported.enableAutoCategorization,
-    view_folder_expanded: byNewFolderId(exported.viewFolderExpanded),
-    view_template_category_expanded: byNewFolderId(exported.viewTemplateCategoryExpanded),
+    view_folder_expanded: {
+      ...byNewFolderId(exported.viewFolderExpanded),
+      ...settings.view_folder_expanded,
+    },
+    view_template_category_expanded: {
+      ...byNewFolderId(exported.viewTemplateCategoryExpanded),
+      ...settings.view_template_category_expanded,
+    },
     view_session_category_expanded: exported.viewSessionCategoryExpanded,
     // Subscription cache restored only when present — v2.1 exports made before the cache fields
     // were added leave the row's (default) values alone.
