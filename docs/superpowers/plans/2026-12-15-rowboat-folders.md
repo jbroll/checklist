@@ -36,11 +36,11 @@ folderOps(g, "folder"): {
 // @jbroll/rowboat-react
 useFolderTree("folder"): { mine; shared; byId(id); ready }   // nodes have children and lost
 useFolderRole("folder", id): { role: "reader" | "writer" | "admin" | null; isOwner; lost } | undefined // undefined while unknown
-useUnplaced("folder"): { items; place(id, parentId); discard(id) }
+useUnplaced("folder"): { items; place(id, parentId); discard(id, content?) }
 useRefusedTreeChanges(): { changes; clear() } // clears only what it showed
 useDroppedChanges(): { changes; clear() }
-useQuarantined(): { items; retry(); rehome(table, id, group); discard(table, id) }
-useForgetRows(): (table, id, { discardUnsent }?) => Promise<void> // lost rows only
+useQuarantined(): { items; retry(); rehome(table, id, group); discard(table, id, content?) } // items have content, and pendingCreate when new
+useForgetRows(): (table, id, { discardUnsent?: number }) => Promise<void> // lost rows only
 // @jbroll/rowboat-sharing-react
 useShareManager(...).accessBelow // null, or direct grants and pending invites at or below a folder
 ```
@@ -53,7 +53,7 @@ What these do that isn't visible in the signatures:
 - **`accessBelow`** is `null` while it loads, after a failure and for anyone but an admin. Never show `null` as an empty list. A grant with `removed: true` is on a deleted item: show it as one, with Remove. Remove a grant from a deeper item with `remove(accountId, grant.group)`. A grant with `group === accountId` can't be removed (400 `root_owner`), so offer no button.
 - **`useDroppedChanges`** lists unsent edits that this device gave up on. Show it wherever refused changes are shown. It can name an edit that was in fact saved, when the reply to it was lost.
 - **`useQuarantined`** lists every refused row that `useUnplaced` doesn't, such as content added offline to a folder whose access was then lost. An app must show both lists, because nothing else tells the person about that work. `retry()` sends every refused row again and resolves to their number. Offer it beside Discard, because a row can stay listed after access is back. Where someone has since removed or replaced the row, theirs stays and the retried text is gone without a notice.
-- **`useForgetRows`** throws `UnsentCreatesError`, with a `count`, when it would delete rows that were never saved. Ask the person, then call it again with `{ discardUnsent: true }`.
+- **Deleting unsaved work takes the number the person agreed to.** `useForgetRows` takes it as `discardUnsent`, both `discard`s as `content`, and none means 0. When more would go, nothing is deleted and `UnsentWorkError` carries the present `count`: ask again with that number. For `useForgetRows` it counts new rows and changed ones, so say "items with work that was never saved", not "new items". The second question must not reuse the button of the first, or a double click answers it. `discard` deletes a new item, but for a refused change only the change goes.
 - **Sharing a folder just created:** the server makes its group with the next push, so for a few seconds, or until the device is online, `useShareManager` answers that the owner isn't an admin. Show "Saving this folder" when `useFolderRole` says `isOwner`, and call `reload` after each good sync round (`useSyncStatus().lastGoodAt`). Say so when the device is offline, or when the folder is in `useUnplaced`. Add a test for it to the task that changes the share dialog. Adoption at sign-in has the same gap.
 - **Tests:** a store that implements `MutableStore` needs `stored(table)`. A faked pull reply for a tree table needs `groups` and `foreignGroups`.
 - **`useFolderTree`** returns `ready: false` until ownership is known: show a loading state, not an empty list. Archived and lost rows are included. An unsent item whose folder is gone is in neither `mine` nor `shared`. It shows in `useUnplaced`, so an app without that list seems to lose it.
