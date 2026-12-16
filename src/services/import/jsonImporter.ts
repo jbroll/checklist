@@ -3,11 +3,11 @@
  *
  * Imports a full/partial backup from JSON format. Supports v2.0 (flat template-folder list)
  * and v2.1 (folder tree with identity + settings + notes + user_settings). v2.1 `ExportedData.
- * folders` carries `id`/`parentId`/`archived`/`type` so import rebuilds the tree: folder ids
- * are reused when free (remapped on conflict), parent_id links resolve through the remap, and
- * name conflicts are resolved per parent. Exported item ids are always remapped (sessions and
- * `default_items` references follow through the id map); exported session ids are reused when
- * free, remapped only on conflict. Each folder gets its own new group.
+ * folders` carries `id`/`parentId`/`archived`/`type` so import rebuilds the tree: every folder gets
+ * a new id and group, because rowboat never reuses a deleted row's id and refuses another
+ * account's. parent_id links resolve through the id map, and name conflicts are resolved per
+ * parent. Exported item ids are always remapped (sessions and `default_items` references follow
+ * through the id map); exported session ids are reused when free, remapped only on conflict.
  */
 
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
@@ -21,7 +21,7 @@ import type {
   ExportedTemplateItem,
   ExportedUserSettings,
 } from '../export/types';
-import { childrenOf, createFolderWithId, findById, newFolderColumns } from '../folderRows';
+import { childrenOf, createFolder, findById, newFolderColumns } from '../folderRows';
 import { ensureUserSettings } from '../subscriptionService';
 import { type BaseImportResult, type ItemToImport, importItems } from './baseImporter';
 import type { ImportResult } from './types';
@@ -65,9 +65,13 @@ export async function importJson(
   }
 
   const exportData = data as ExportedData;
-  const result = await importFolders(g, exportData, ctx);
+  // Exported id -> new row id. Kept in-memory: on the real IndexedDB graph a freshly created row is
+  // not immediately readable, so parents created within this import resolve through this map, never
+  // through graph read-backs.
+  const folderIdMap = new Map<string, string>();
+  const result = await importFolders(g, exportData, ctx, folderIdMap);
   try {
-    await importUserSettings(g, exportData.userSettings, ctx);
+    await importUserSettings(g, exportData.userSettings, ctx, folderIdMap);
   } catch (error) {
     result.warnings.push(
       `Failed to restore user settings: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -241,6 +245,7 @@ async function importFolders(
   g: Graph,
   data: ExportedData,
   ctx: JsonImportContext,
+  folderIdMap: Map<string, string>,
 ): Promise<ImportResult> {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -249,10 +254,6 @@ async function importFolders(
   let itemsAdded = 0;
   let sessionsCreated = 0;
 
-  // Exported id -> actual row id. Kept in-memory: on the real IndexedDB graph a freshly created row
-  // is not immediately readable, so parents created within this import resolve through this map,
-  // never through graph read-backs.
-  const folderIdMap = new Map<string, string>();
   const siblingNames = new Map<string | null, Set<string>>();
 
   for (const exportedFolder of orderFoldersForImport(data.folders)) {
@@ -287,12 +288,6 @@ async function importFolders(
         importSession(s, items, idMap, usedSessionIds),
       );
 
-      // Already used by an earlier folder in this import counts as a conflict too — the graph
-      // read-back alone can miss it on the real IndexedDB store (writes propagate async).
-      const existing =
-        exportedId && !folderIdMap.has(exportedId) ? findById(g, exportedId) : undefined;
-      const id = existing ? generateId() : (exportedId ?? generateId());
-
       const defaultItems: Record<string, boolean> = {};
       for (const [oldItemId, enabled] of Object.entries(exportedFolder.defaultItems ?? {})) {
         const newItemId = idMap.get(oldItemId);
@@ -300,9 +295,7 @@ async function importFolders(
       }
       // v2.0 exports carry no per-folder settings.
       const defaults = newFolderColumns();
-      await createFolderWithId(g, {
-        id,
-        groupId: crypto.randomUUID(),
+      const id = await createFolder(g, {
         name: finalName,
         parentId,
         author: ctx.createdBy,
@@ -437,16 +430,19 @@ async function importUserSettings(
   g: Graph,
   exported: ExportedUserSettings | undefined,
   ctx: JsonImportContext,
+  folderIdMap: Map<string, string>,
 ): Promise<void> {
   if (!exported) return;
   await ensureUserSettings(g, ctx.createdBy, ctx.createdBy);
   const settings = g.user_settings.all()[0]?.$data;
   if (!settings) return;
+  const byNewFolderId = <T>(state: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(Object.entries(state).map(([id, v]) => [folderIdMap.get(id) ?? id, v]));
   await g.user_settings.update(settings.id, {
     default_autocomplete_domain: exported.defaultAutocompleteDomain,
     enable_auto_categorization: exported.enableAutoCategorization,
-    view_folder_expanded: exported.viewFolderExpanded,
-    view_template_category_expanded: exported.viewTemplateCategoryExpanded,
+    view_folder_expanded: byNewFolderId(exported.viewFolderExpanded),
+    view_template_category_expanded: byNewFolderId(exported.viewTemplateCategoryExpanded),
     view_session_category_expanded: exported.viewSessionCategoryExpanded,
     // Subscription cache restored only when present — v2.1 exports made before the cache fields
     // were added leave the row's (default) values alone.

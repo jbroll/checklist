@@ -85,7 +85,6 @@ export async function seedDefaultFolders(
     id,
     groupId: await seedGroupId(accountId),
     name: 'Quick Errands',
-    parentId: null,
     author: accountId,
     type: 'template-folder',
     items,

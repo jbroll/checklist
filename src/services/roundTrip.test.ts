@@ -5,6 +5,7 @@
  * `default_items`, and the `user_settings` row.
  */
 
+import { folderOps } from '@jbroll/rowboat-schema';
 import { describe, expect, it } from 'vitest';
 import { parseUserSettingsRow } from '@/schema/userSettingsData';
 import { makeFolderRow } from '@/test/folderRow';
@@ -12,7 +13,7 @@ import { makeGraph } from '@/test/rowboat';
 import type { FolderRow, SessionData, TemplateItem, UserSettingsRow } from '../../shared/schema.js';
 import { PATH_SEPARATOR } from '../utils/pathUtils';
 import { exportAllFolders } from './export/jsonExporter';
-import { childrenOf, findById } from './folderRows';
+import { childrenOf } from './folderRows';
 import { importJson, type JsonImportContext } from './import/jsonImporter';
 
 const NOV_1 = new Date('2024-11-01T00:00:00.000Z').getTime();
@@ -114,11 +115,30 @@ describe('JSON export → import round trip', () => {
     expect(childrenOf(fresh, null).map((f) => f.name)).toEqual(['First', 'Middle', 'Last']);
   });
 
+  it('restores a folder deleted since the backup, with its items, under a new id', async () => {
+    const g = makeGraph({
+      folder: [
+        folder('deleted', 'Groceries', 'template-folder', {
+          items: [item('i', 'Milk', 'item', 'Milk', 0)],
+        }),
+      ],
+    });
+    const backup = JSON.stringify(exportAllFolders(g));
+    await folderOps(g, 'folder').remove('deleted');
+
+    const result = await importJson(g, backup, ctx());
+
+    expect(result.success).toBe(true);
+    const [restored] = childrenOf(g, null);
+    expect(restored.items.map((i) => i.name)).toEqual(['Milk']);
+    expect(restored.id).not.toBe('deleted');
+  });
+
   it('preserves the full schema: tree, notes, sessions, settings, user_settings', async () => {
     const g = makeGraph({
       folder: [
-        folder('org-1', 'Home', 'folder'),
-        folder('archived-org', 'Old Projects', 'folder', { archived: true }),
+        folder('org-1', 'Home', 'folder', { sort_key: 'c' }),
+        folder('archived-org', 'Old Projects', 'folder', { archived: true, sort_key: 'm' }),
         folder('tpl-1', 'Groceries', 'template-folder', {
           parent_id: 'org-1',
           items: [
@@ -159,6 +179,7 @@ describe('JSON export → import round trip', () => {
           session_retention_days: 365,
           subscription_synced_at: 1730419200000,
           view_folder_expanded: { 'org-1': true },
+          view_template_category_expanded: { 'tpl-1': { produce: false } },
         }),
       ],
     });
@@ -171,16 +192,12 @@ describe('JSON export → import round trip', () => {
     expect(result.success).toBe(true);
 
     // Tree + identity: org folder, nesting, archived flags, both templates
-    const org = findById(fresh, 'org-1');
-    const archivedOrg = findById(fresh, 'archived-org');
-    const tpl1 = findById(fresh, 'tpl-1');
-    const tpl2 = findById(fresh, 'tpl-2');
-    expect(org?.type).toBe('folder');
-    expect(tpl1?.type).toBe('template-folder');
-    expect(tpl1?.parent_id).toBe('org-1');
-    expect(archivedOrg?.archived).toBe(true);
-    expect(tpl2?.parent_id).toBe('archived-org');
-    if (!tpl1) throw new Error('tpl-1 not found after import');
+    const [org, archivedOrg] = childrenOf(fresh, null);
+    expect(org).toMatchObject({ name: 'Home', type: 'folder', archived: false });
+    expect(archivedOrg).toMatchObject({ name: 'Old Projects', type: 'folder', archived: true });
+    const [tpl1] = childrenOf(fresh, org.id);
+    expect(tpl1).toMatchObject({ name: 'Groceries', type: 'template-folder' });
+    expect(childrenOf(fresh, archivedOrg.id).map((f) => f.name)).toEqual(['Tools']);
 
     // Items: notes + quantities survive
     const produce = tpl1.items.find((i) => i.name === 'Produce');
@@ -210,7 +227,9 @@ describe('JSON export → import round trip', () => {
     const settings = parseUserSettingsRow(fresh.user_settings.all()[0].$data);
     expect(settings.default_autocomplete_domain).toBe('grocery');
     expect(settings.enable_auto_categorization).toBe(true);
-    expect(settings.view_folder_expanded).toEqual({ 'org-1': true });
+    // View state follows its folders to their new ids
+    expect(settings.view_folder_expanded).toEqual({ [org.id]: true });
+    expect(settings.view_template_category_expanded).toEqual({ [tpl1.id]: { produce: false } });
     // subscription cache preserved too — a backup round trip restores the full row
     expect(settings.subscription_tier).toBe('plus');
     expect(settings.subscription_status).toBe('active');

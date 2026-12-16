@@ -235,7 +235,8 @@ runtime domain (CheckList default; kjekit).
 ## Import / export
 
 Full folder backup/restore (JSON) and per-list/session TXT·CSV, re-typed against the rowboat
-`FolderRow` shape (plain typed rows). See `src/services/import/` and `src/services/export/`, and
+`FolderRow` shape (plain typed rows). A JSON import gives every folder a new id and group, because
+rowboat never reuses a deleted row's id and refuses another account's. See `src/services/import/` and `src/services/export/`, and
 `docs/INDENTED_LIST_FORMAT.md` for the hierarchical text format.
 
 ## File structure reference

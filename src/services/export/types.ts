@@ -61,7 +61,7 @@ export interface ExportedFolder {
   name: string;
   /** Folder type discriminator */
   type: 'folder' | 'template-folder';
-  /** v2.1: folder row id — import reuses it when free, remaps only on conflict */
+  /** v2.1: folder row id — links folders within the file; import makes new ids */
   id?: string;
   /** v2.1: parent folder id (null for roots); import rebuilds the tree when the parent is in the export */
   parentId?: string | null;

@@ -34,47 +34,45 @@ function storedColumns(columns: AppColumns): SdkAppColumns<RawFolderRow> {
   } as unknown as SdkAppColumns<RawFolderRow>;
 }
 
-/** Creates an empty folder or template, last among its siblings. Resolves to its id. */
+/** Creates a folder or template, last among its siblings. Resolves to its id. */
 export function createFolder(
   g: Graph,
-  folder: { name: string; parentId: string | null; author: string; type: string },
+  folder: {
+    name: string;
+    parentId: string | null;
+    author: string;
+    type: string;
+  } & Partial<AppColumns>,
 ): Promise<string> {
-  const { type, ...place } = folder;
+  const { name, parentId, author, ...app } = folder;
   return folderOps(g, 'folder').create({
-    ...storedColumns({ ...newFolderColumns(), type }),
-    ...place,
+    ...storedColumns({ ...newFolderColumns(), ...app }),
+    name,
+    parentId,
+    author,
   });
 }
 
-/** For the seed and the JSON importer, which choose the row id. Others use `createFolder`. */
+/** For the seed, an account's first folder, whose ids must be the same on every device. */
 export async function createFolderWithId(
   g: Graph,
   row: {
     id: string;
     groupId: string;
     name: string;
-    parentId: string | null;
     author: string;
     type: string;
   } & Partial<AppColumns>,
 ): Promise<void> {
-  const { id, groupId, name, parentId, author, ...app } = row;
-  const rows = await g.folder.stored();
-  if (parentId !== null && !rows.some((r) => r.id === parentId)) {
-    throw new Error(`folder ${parentId} not found`);
-  }
-  const last = rows
-    .filter((r) => r.parent_id === parentId)
-    .sort(compareFolders)
-    .at(-1);
+  const { id, groupId, name, author, ...app } = row;
   const now = Date.now();
   await g.folder.create({
     ...storedColumns({ ...newFolderColumns(), ...app }),
     id,
     owner_group_id: groupId,
-    parent_id: parentId,
+    parent_id: null,
     name,
-    sort_key: fracKey.between(last?.sort_key),
+    sort_key: fracKey.between(),
     archived: false,
     created_by: author,
     created_at: now,

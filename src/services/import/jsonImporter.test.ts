@@ -50,6 +50,12 @@ function requireFolderRow(g: Graph, id: string): FolderRow {
   return row;
 }
 
+function requireNamed(g: Graph, name: string): FolderRow {
+  const node = g.folder.all().find((f) => f.name === name);
+  if (!node) throw new Error(`folder "${name}" not found after import`);
+  return parseFolderRow(node.$data);
+}
+
 /** Default attribution context for `importJson`. */
 function ctx(overrides: Partial<JsonImportContext> = {}): JsonImportContext {
   return {
@@ -512,7 +518,7 @@ describe('jsonImporter', () => {
   });
 
   describe('v2.1 import restoration', () => {
-    it('rebuilds the folder tree, reusing exported folder ids and honoring parent_id', async () => {
+    it('rebuilds the folder tree under new folder ids', async () => {
       const exportData = v21([
         v21Folder('org-1', 'Home', 'folder', null),
         v21Folder('tpl-1', 'Groceries', 'template-folder', 'org-1'),
@@ -524,12 +530,14 @@ describe('jsonImporter', () => {
 
       expect(result.success).toBe(true);
       expect(result.stats.foldersCreated).toBe(3);
-      expect(findById(g, 'org-1')?.type).toBe('folder');
-      expect(findById(g, 'tpl-1')?.parent_id).toBe('org-1');
-      expect(findById(g, 'tpl-2')?.parent_id).toBe('org-1');
+      const home = requireNamed(g, 'Home');
+      expect(home.type).toBe('folder');
+      expect(requireNamed(g, 'Groceries').parent_id).toBe(home.id);
+      expect(requireNamed(g, 'Tools').parent_id).toBe(home.id);
+      for (const id of ['org-1', 'tpl-1', 'tpl-2']) expect(findById(g, id)).toBeUndefined();
     });
 
-    it('remaps a conflicting exported folder id but keeps children attached', async () => {
+    it('attaches children to the imported parent, not to a folder that has its exported id', async () => {
       const g = graphWith(templateFolder('org-1', 'Existing Org', [], { type: 'folder' }));
       const exportData = v21([
         v21Folder('org-1', 'Home', 'folder', null),
@@ -539,13 +547,8 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      const ids = result.data?.folderIds ?? [];
-      const orgId = ids[0];
-      expect(orgId).not.toBe('org-1'); // conflicting id → remapped
-      expect(findById(g, orgId)?.name).toBe('Home');
-      // tpl-1 was free → id reused, parent resolves through the remap
-      expect(ids[1]).toBe('tpl-1');
-      expect(findById(g, 'tpl-1')?.parent_id).toBe(orgId);
+      expect(requireFolderRow(g, 'org-1').name).toBe('Existing Org');
+      expect(requireNamed(g, 'Groceries').parent_id).toBe(requireNamed(g, 'Home').id);
     });
 
     it('gives each folder its own new group, keeps the file order and restores its dates', async () => {
@@ -558,10 +561,9 @@ describe('jsonImporter', () => {
       const g = graphWith(templateFolder('here', 'Already here'));
       await importJson(g, JSON.stringify(exportData), ctx());
 
-      const groups = ['here', 'z', 'z-child', 'a'].map((id) => requireFolderRow(g, id));
-      expect(new Set(groups.map((f) => f.owner_group_id)).size).toBe(4);
+      expect(new Set(g.folder.all().map((f) => f.owner_group_id)).size).toBe(4);
       expect(childrenOf(g, null).map((f) => f.name)).toEqual(['Already here', 'First', 'Second']);
-      expect(requireFolderRow(g, 'a')).toMatchObject({
+      expect(requireNamed(g, 'Second')).toMatchObject({
         created_at: Date.parse(NOV_1_ISO),
         updated_at: Date.parse(NOV_1_ISO),
       });
@@ -576,7 +578,7 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      expect(findById(g, 't1')?.archived).toBe(true);
+      expect(requireNamed(g, 'Archived Template').archived).toBe(true);
     });
 
     it('restores item notes', async () => {
@@ -600,7 +602,7 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      const items = itemsOf(g, 't1');
+      const items = requireNamed(g, 'Groceries').items;
       expect(items).toHaveLength(1);
       expect(items[0].notes).toBe('granny smith');
     });
@@ -639,7 +641,7 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      const row = requireFolderRow(g, 't1');
+      const row = requireNamed(g, 'Groceries');
       const sessions = row.sessions;
       expect(sessions).toHaveLength(1);
       expect(sessions[0].id).toBe('session-9');
@@ -671,7 +673,7 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      const row = requireFolderRow(g, 't1');
+      const row = requireNamed(g, 'Groceries');
       const newItemId = row.items[0].id;
       expect(newItemId).not.toBe('exported-item-1');
       expect(row.default_items).toEqual({ [newItemId]: true });
@@ -690,7 +692,7 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      const row = requireFolderRow(g, 't1');
+      const row = requireNamed(g, 'Groceries');
       expect(row.show_zone_headings).toBe(true);
       expect(row.autocomplete_domain).toBe('grocery');
       expect(row.auto_categorize_enabled).toBe(true);
@@ -770,10 +772,8 @@ describe('jsonImporter', () => {
       const result = await importJson(g, JSON.stringify(exportData), ctx());
 
       expect(result.success).toBe(true);
-      expect(findById(g, 'a-1')?.name).toBe('Groceries');
-      expect(findById(g, 'a-2')?.name).toBe('Groceries');
-      expect(findById(g, 'a-1')?.parent_id).toBe('org-1');
-      expect(findById(g, 'a-2')?.parent_id).toBe('org-2');
+      expect(childrenOf(g, 'org-1').map((f) => f.name)).toEqual(['Groceries']);
+      expect(childrenOf(g, 'org-2').map((f) => f.name)).toEqual(['Groceries']);
     });
   });
 });

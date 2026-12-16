@@ -6,7 +6,6 @@ import { exportToJson } from './export/exportService';
 import {
   childrenOf,
   createFolder,
-  createFolderWithId,
   findById,
   isArchivedInTree,
   newFolderColumns,
@@ -37,40 +36,23 @@ describe('seedGroupId', () => {
   });
 });
 
-describe('createFolderWithId', () => {
-  const row = (id: string, parentId: string | null) => ({
-    id,
-    groupId: `group-${id}`,
-    name: id,
-    parentId,
-    author: 'user-1',
-    type: 'folder',
-  });
-
-  it('writes the given ids and columns, and sorts last among its siblings', async () => {
+describe('createFolder', () => {
+  it('writes the given columns and defaults the rest', async () => {
     const g = makeGraph();
-    await createFolderWithId(g, row('z', null));
-    const made = await createFolder(g, {
+    const id = await createFolder(g, {
       name: 'made',
       parentId: null,
       author: 'user-1',
       type: 'folder',
-    });
-    await createFolderWithId(g, { ...row('a', null), show_zone_headings: true });
-
-    expect(childrenOf(g, null).map((f) => f.id)).toEqual(['z', made, 'a']);
-    expect(findById(g, 'a')).toMatchObject({
-      owner_group_id: 'group-a',
-      created_by: 'user-1',
-      archived: false,
       show_zone_headings: true,
     });
-  });
-
-  it('rejects a missing parent', async () => {
-    await expect(createFolderWithId(makeGraph(), row('a', 'gone'))).rejects.toThrow(
-      'folder gone not found',
-    );
+    expect(findById(g, id)).toMatchObject({
+      name: 'made',
+      type: 'folder',
+      created_by: 'user-1',
+      show_zone_headings: true,
+      autocomplete_domain: 'none',
+    });
   });
 });
 
