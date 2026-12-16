@@ -1,5 +1,7 @@
 import { useDroppable } from '@dnd-kit/core';
+import { useContext } from 'react';
 import { cn } from '@/lib/utils';
+import { DragRulesContext, useParentAccess } from './treeAccess';
 
 interface ReorderDropZoneProps {
   id: string;
@@ -25,6 +27,8 @@ export function ReorderDropZone({
   parentPath,
   isDragging,
 }: ReorderDropZoneProps) {
+  const parentAccess = useParentAccess();
+  const { canDropOn } = useContext(DragRulesContext);
   const { isOver, setNodeRef } = useDroppable({
     id,
     data: {
@@ -34,6 +38,7 @@ export function ReorderDropZone({
       parentId,
       parentPath,
     },
+    disabled: (parentAccess !== null && !parentAccess.write) || !canDropOn(parentId ?? null),
   });
 
   // Only show during drag operations

@@ -20,6 +20,7 @@ import { formatDuration, formatSessionDate } from '@/lib/utils';
 import type { SessionData, TemplateItem } from '@/schema/folder';
 import { getSessionDuration, isSessionComplete } from '@/services/sessionStats';
 import { IndentedRow } from './IndentedRow';
+import { useParentAccess } from './treeAccess';
 
 /**
  * Whether `session` shares its calendar day with another entry in `allSessions` — used to
@@ -68,6 +69,7 @@ export const SessionRowView = memo(function SessionRowView({
   allSessions,
   hideArchiveAction = false,
 }: SessionRowViewProps) {
+  const canWrite = useParentAccess()?.write ?? true;
   const [showMenu, setShowMenu] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editedName, setEditedName] = useState('');
@@ -233,7 +235,7 @@ export const SessionRowView = memo(function SessionRowView({
                 renameRequested.current = false;
               }}
             >
-              {onRename && (
+              {canWrite && onRename && (
                 <DropdownMenuItem onClick={handleStartEdit}>
                   <Pencil className="mr-2 h-4 w-4" />
                   Rename
@@ -245,8 +247,10 @@ export const SessionRowView = memo(function SessionRowView({
                   Export
                 </DropdownMenuItem>
               )}
-              {(onRename || onExport) && !hideArchiveAction && <DropdownMenuSeparator />}
-              {!hideArchiveAction && (
+              {canWrite && (onRename || onExport) && !hideArchiveAction && (
+                <DropdownMenuSeparator />
+              )}
+              {canWrite && !hideArchiveAction && (
                 <>
                   <DropdownMenuItem onClick={handleToggleArchived}>
                     {session.archived ? (
@@ -264,10 +268,12 @@ export const SessionRowView = memo(function SessionRowView({
                   <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuItem onClick={handleDelete} className="text-red-600">
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete
-              </DropdownMenuItem>
+              {canWrite && (
+                <DropdownMenuItem onClick={handleDelete} className="text-red-600">
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

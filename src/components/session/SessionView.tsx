@@ -2,6 +2,7 @@ import { closestCenter, DndContext, DragOverlay } from '@dnd-kit/core';
 import { Package } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { ItemInput } from '@/components/ui/ItemInput';
+import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { nextSortMode, useSortMode } from '@/lib/sortPreference';
 import type { NavState } from '@/lib/useNavigationHistory';
 import { formatDuration } from '@/lib/utils';
@@ -13,6 +14,7 @@ import * as userSettingsService from '@/services/userSettingsService';
 import { buildItemTree } from '@/utils/itemTreeHelpers';
 import { FlatViewRenderer } from './FlatViewRenderer';
 import { ItemNodeRenderer } from './ItemNodeRenderer';
+import { ReadOnlyContext } from './readOnly';
 import { SessionHeader } from './SessionHeader';
 import { SessionZone } from './SessionZone';
 import { type NoteZone, useNoteEditor } from './useNoteEditor';
@@ -60,6 +62,7 @@ export function SessionView({
   goBack,
 }: SessionViewProps) {
   const g = useRowboat();
+  const readOnly = !useFolderAccess(template.id).write;
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [currentItemId, setCurrentItemId] = useState<string | null>(null);
   const [zoneExpanded, setZoneExpanded] = useState({
@@ -69,7 +72,7 @@ export function SessionView({
   });
 
   // Derive edit mode from navigation state
-  const showAddForm = navState.view === 'session' && navState.editing === true;
+  const showAddForm = navState.view === 'session' && navState.editing === true && !readOnly;
   const templateId = template.id;
 
   // Toggle edit mode with browser history
@@ -171,6 +174,7 @@ export function SessionView({
 
   useSessionKeyboard({
     enabled: !!session && !showAddForm,
+    readOnly,
     containerRef: scrollContainerRef,
     onToggleChecked: handlers.handleToggleChecked,
     onAdd: () => setShowAddForm(true),
@@ -253,189 +257,194 @@ export function SessionView({
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <div className="h-screen bg-surface-secondary p-3 sm:p-4 lg:p-6 flex flex-col">
-        <div className="mx-auto max-w-full sm:max-w-3xl lg:max-w-4xl w-full flex-1 flex flex-col min-h-0">
-          <div className="rounded-lg border border-divider-primary bg-surface-elevated flex flex-col flex-1 min-h-0">
-            {/* Header */}
-            <SessionHeader
-              templateName={template.name}
-              sessionName={session.name}
-              showAddForm={showAddForm}
-              onToggleAddForm={setShowAddForm}
-              onClearOrNew={handlers.handleClearOrNew}
-              onCycleViewMode={cycleViewMode}
-              getViewModeLabel={getViewModeLabel}
-              getViewModeIcon={getViewModeIcon}
-              sortMode={sortMode}
-              onToggleSortMode={toggleSortMode}
-              onBack={onBack}
-              completedIn={duration === null ? undefined : formatDuration(duration)}
-            />
+    <ReadOnlyContext.Provider value={readOnly}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
+        <div className="h-screen bg-surface-secondary p-3 sm:p-4 lg:p-6 flex flex-col">
+          <div className="mx-auto max-w-full sm:max-w-3xl lg:max-w-4xl w-full flex-1 flex flex-col min-h-0">
+            <div className="rounded-lg border border-divider-primary bg-surface-elevated flex flex-col flex-1 min-h-0">
+              {/* Header */}
+              <SessionHeader
+                templateName={template.name}
+                sessionName={session.name}
+                showAddForm={showAddForm}
+                onToggleAddForm={setShowAddForm}
+                onClearOrNew={handlers.handleClearOrNew}
+                onCycleViewMode={cycleViewMode}
+                getViewModeLabel={getViewModeLabel}
+                getViewModeIcon={getViewModeIcon}
+                sortMode={sortMode}
+                onToggleSortMode={toggleSortMode}
+                onBack={onBack}
+                completedIn={duration === null ? undefined : formatDuration(duration)}
+                readOnly={readOnly}
+              />
 
-            {/* Add Item Form */}
-            {showAddForm && (
-              <div className="border-b border-divider-primary bg-surface-secondary px-3 py-3 sm:px-4">
-                <ItemInput
-                  onSubmit={(value) =>
-                    handlers.handleAddItemWithInsertionPoint(value, selectedItemId)
-                  }
-                  onCancel={() => setShowAddForm(false)}
-                  showTypeToggle={true}
-                  showQuantityField={false}
-                  clearOnSubmit={true}
-                  autoFocus={true}
-                  autocompleteDomain={userSettingsService.getTemplateAutocompleteDomain(
-                    g,
-                    templateId,
-                  )}
-                  existingItems={existingItemsForSearch}
-                  onSelectExisting={handlers.handleToggleDefault}
-                />
-              </div>
-            )}
-
-            <div
-              ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto min-h-0"
-              style={{ scrollBehavior: 'auto' }}
-            >
-              {/* Selected and Checked Zones - rendered based on view mode */}
-              {!showAddForm && currentViewMode === 'flat' && (
-                <FlatViewRenderer
-                  template={template}
-                  session={session}
-                  selectedItems={selectedItems}
-                  checkedItems={checkedItems}
-                  zoneExpanded={zoneExpanded}
-                  onToggleZoneExpanded={toggleZoneExpanded}
-                  onToggleSelected={handlers.handleToggleSelected}
-                  onToggleChecked={handlers.handleToggleChecked}
-                  onDeleteItem={handlers.handleDeleteItem}
-                  {...sessionNoteProps}
-                  {...viewerCommonProps}
-                />
-              )}
-
-              {/* Zone-in-hierarchy mode */}
-              {!showAddForm && currentViewMode === 'zone-in-hierarchy' && (
-                <ZoneInHierarchyRenderer
-                  template={template}
-                  session={session}
-                  selectedItems={selectedItems}
-                  checkedItems={checkedItems}
-                  categoryExpanded={templateCategoryExpanded}
-                  onToggleCategoryExpanded={handlers.handleToggleCategoryExpanded}
-                  onToggleSelected={handlers.handleToggleSelected}
-                  onToggleChecked={handlers.handleToggleChecked}
-                  onDeleteItem={handlers.handleDeleteItem}
-                  sortMode={sortMode}
-                  {...sessionNoteProps}
-                  {...viewerCommonProps}
-                />
-              )}
-
-              {/* Empty state - shopping mode with no selected items */}
-              {!showAddForm && selectedItems.length === 0 && checkedItems.length === 0 && (
-                <div className="p-8 text-center text-content-tertiary">
-                  <p>No items selected for this session.</p>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddForm(true)}
-                    className="mt-4 text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                  >
-                    Edit to select default items
-                  </button>
+              {/* Add Item Form */}
+              {showAddForm && (
+                <div className="border-b border-divider-primary bg-surface-secondary px-3 py-3 sm:px-4">
+                  <ItemInput
+                    onSubmit={(value) =>
+                      handlers.handleAddItemWithInsertionPoint(value, selectedItemId)
+                    }
+                    onCancel={() => setShowAddForm(false)}
+                    showTypeToggle={true}
+                    showQuantityField={false}
+                    clearOnSubmit={true}
+                    autoFocus={true}
+                    autocompleteDomain={userSettingsService.getTemplateAutocompleteDomain(
+                      g,
+                      templateId,
+                    )}
+                    existingItems={existingItemsForSearch}
+                    onSelectExisting={handlers.handleToggleDefault}
+                  />
                 </div>
               )}
 
-              {/* Edit mode - show all items with checkboxes to edit defaults */}
-              {showAddForm &&
-                (itemTree.length === 0 ? (
-                  <div className="p-8 text-center text-content-tertiary bg-blue-50 dark:bg-blue-900/20">
-                    <p>No items in this list yet.</p>
+              <div
+                ref={scrollContainerRef}
+                className="flex-1 overflow-y-auto min-h-0"
+                style={{ scrollBehavior: 'auto' }}
+              >
+                {/* Selected and Checked Zones - rendered based on view mode */}
+                {!showAddForm && currentViewMode === 'flat' && (
+                  <FlatViewRenderer
+                    template={template}
+                    session={session}
+                    selectedItems={selectedItems}
+                    checkedItems={checkedItems}
+                    zoneExpanded={zoneExpanded}
+                    onToggleZoneExpanded={toggleZoneExpanded}
+                    onToggleSelected={handlers.handleToggleSelected}
+                    onToggleChecked={handlers.handleToggleChecked}
+                    onDeleteItem={handlers.handleDeleteItem}
+                    {...sessionNoteProps}
+                    {...viewerCommonProps}
+                  />
+                )}
+
+                {/* Zone-in-hierarchy mode */}
+                {!showAddForm && currentViewMode === 'zone-in-hierarchy' && (
+                  <ZoneInHierarchyRenderer
+                    template={template}
+                    session={session}
+                    selectedItems={selectedItems}
+                    checkedItems={checkedItems}
+                    categoryExpanded={templateCategoryExpanded}
+                    onToggleCategoryExpanded={handlers.handleToggleCategoryExpanded}
+                    onToggleSelected={handlers.handleToggleSelected}
+                    onToggleChecked={handlers.handleToggleChecked}
+                    onDeleteItem={handlers.handleDeleteItem}
+                    sortMode={sortMode}
+                    {...sessionNoteProps}
+                    {...viewerCommonProps}
+                  />
+                )}
+
+                {/* Empty state - shopping mode with no selected items */}
+                {!showAddForm && selectedItems.length === 0 && checkedItems.length === 0 && (
+                  <div className="p-8 text-center text-content-tertiary">
+                    <p>No items selected for this session.</p>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddForm(true)}
+                        className="mt-4 text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                      >
+                        Edit to select default items
+                      </button>
+                    )}
                   </div>
-                ) : (
-                  <div ref={availableZoneRef} className="bg-blue-50 dark:bg-blue-900/20 p-4">
-                    <SessionZone
-                      items={activeItems}
-                      itemStates={session.itemStates}
-                      expanded={zoneExpanded.available}
-                      onToggleExpand={() =>
-                        setZoneExpanded((prev) => ({ ...prev, available: !prev.available }))
-                      }
-                      zoneConfig={{
-                        title: 'Default Items',
-                        icon: Package,
-                        zone: 'available',
-                        count: activeItems.length,
-                        showHeading: true,
-                      }}
-                      itemActions={{
-                        onToggleSelected: handlers.handleToggleDefault,
-                        onToggleChecked: handlers.handleToggleChecked,
-                      }}
-                      batchActions={{
-                        onBatchSelectAll: handlers.handleBatchDefaultSelectAll,
-                        onBatchDeselectAll: handlers.handleBatchDefaultDeselectAll,
-                        onBatchToggle: handlers.handleBatchDefaultToggle,
-                      }}
-                      itemEditModeProps={templateNoteProps}
-                    >
-                      <div className="divide-y divide-divider-secondary">
-                        {/* Invisible anchor element for scroll preservation */}
-                        <div ref={anchorRef} className="h-0" />
-                        {itemTree.map((node, index) => (
-                          <ItemNodeRenderer
-                            key={node.item.id}
-                            node={node}
-                            depth={0}
-                            siblings={itemTree}
-                            index={index}
-                            showAddForm={showAddForm}
-                            selectedItemId={selectedItemId}
-                            currentItemId={currentItemId}
-                            setSelectedItemId={setSelectedItemId}
-                            setCurrentItemId={setCurrentItemId}
-                            session={session}
-                            template={template}
-                            activeItems={activeItems}
-                            activeItem={activeItem}
-                            isCategoryExpanded={isCategoryExpanded}
-                            onRenameItem={handlers.handleRenameItem}
-                            onDeleteItem={handlers.handleDeleteItem}
-                            onToggleExpand={handlers.handleToggleExpand}
-                            onToggleSelected={handlers.handleToggleDefault}
-                            onToggleChecked={handlers.handleToggleChecked}
-                            onBatchSelectAll={handlers.handleBatchDefaultSelectAll}
-                            onBatchDeselectAll={handlers.handleBatchDefaultDeselectAll}
-                            onBatchToggle={handlers.handleBatchDefaultToggle}
-                            {...templateNoteProps}
-                          />
-                        ))}
-                      </div>
-                    </SessionZone>
-                  </div>
-                ))}
+                )}
+
+                {/* Edit mode - show all items with checkboxes to edit defaults */}
+                {showAddForm &&
+                  (itemTree.length === 0 ? (
+                    <div className="p-8 text-center text-content-tertiary bg-blue-50 dark:bg-blue-900/20">
+                      <p>No items in this list yet.</p>
+                    </div>
+                  ) : (
+                    <div ref={availableZoneRef} className="bg-blue-50 dark:bg-blue-900/20 p-4">
+                      <SessionZone
+                        items={activeItems}
+                        itemStates={session.itemStates}
+                        expanded={zoneExpanded.available}
+                        onToggleExpand={() =>
+                          setZoneExpanded((prev) => ({ ...prev, available: !prev.available }))
+                        }
+                        zoneConfig={{
+                          title: 'Default Items',
+                          icon: Package,
+                          zone: 'available',
+                          count: activeItems.length,
+                          showHeading: true,
+                        }}
+                        itemActions={{
+                          onToggleSelected: handlers.handleToggleDefault,
+                          onToggleChecked: handlers.handleToggleChecked,
+                        }}
+                        batchActions={{
+                          onBatchSelectAll: handlers.handleBatchDefaultSelectAll,
+                          onBatchDeselectAll: handlers.handleBatchDefaultDeselectAll,
+                          onBatchToggle: handlers.handleBatchDefaultToggle,
+                        }}
+                        itemEditModeProps={templateNoteProps}
+                      >
+                        <div className="divide-y divide-divider-secondary">
+                          {/* Invisible anchor element for scroll preservation */}
+                          <div ref={anchorRef} className="h-0" />
+                          {itemTree.map((node, index) => (
+                            <ItemNodeRenderer
+                              key={node.item.id}
+                              node={node}
+                              depth={0}
+                              siblings={itemTree}
+                              index={index}
+                              showAddForm={showAddForm}
+                              selectedItemId={selectedItemId}
+                              currentItemId={currentItemId}
+                              setSelectedItemId={setSelectedItemId}
+                              setCurrentItemId={setCurrentItemId}
+                              session={session}
+                              template={template}
+                              activeItems={activeItems}
+                              activeItem={activeItem}
+                              isCategoryExpanded={isCategoryExpanded}
+                              onRenameItem={handlers.handleRenameItem}
+                              onDeleteItem={handlers.handleDeleteItem}
+                              onToggleExpand={handlers.handleToggleExpand}
+                              onToggleSelected={handlers.handleToggleDefault}
+                              onToggleChecked={handlers.handleToggleChecked}
+                              onBatchSelectAll={handlers.handleBatchDefaultSelectAll}
+                              onBatchDeselectAll={handlers.handleBatchDefaultDeselectAll}
+                              onBatchToggle={handlers.handleBatchDefaultToggle}
+                              {...templateNoteProps}
+                            />
+                          ))}
+                        </div>
+                      </SessionZone>
+                    </div>
+                  ))}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Drag Overlay */}
-      <DragOverlay>
-        {activeItem ? (
-          <div className="bg-surface-elevated border-2 border-green-500 rounded-md px-3 py-2 shadow-lg opacity-90">
-            <span className="font-medium">{activeItem.name}</span>
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+        {/* Drag Overlay */}
+        <DragOverlay>
+          {activeItem ? (
+            <div className="bg-surface-elevated border-2 border-green-500 rounded-md px-3 py-2 shadow-lg opacity-90">
+              <span className="font-medium">{activeItem.name}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+    </ReadOnlyContext.Provider>
   );
 }

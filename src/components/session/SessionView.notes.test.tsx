@@ -14,6 +14,7 @@ const { mockGraph } = vi.hoisted(() => ({
 vi.mock('@/rowboat', () => ({
   useRowboat: () => mockGraph,
   useSelect: (fn: () => unknown) => fn(),
+  useFolderRole: () => undefined,
 }));
 
 vi.mock('@dnd-kit/core', () => ({

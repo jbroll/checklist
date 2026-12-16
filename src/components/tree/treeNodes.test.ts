@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderRow } from '@/schema/folder';
 import { makeFolderRow } from '@/test/folderRow';
-import { toTreeNodes } from './treeNodes';
+import { canDropOn, toTreeNodes, treeKeys } from './treeNodes';
 
 type Raw = FolderRow & { children: Raw[]; lost: boolean };
 const node = (
@@ -52,5 +52,34 @@ describe('toTreeNodes', () => {
     const [lost] = toTreeNodes([node({ id: 'gone' }, [], true)], false);
     expect(lost.folder.id).toBe('gone');
     expect(lost.folder).not.toHaveProperty('children');
+  });
+});
+
+describe('canDropOn', () => {
+  const keys = treeKeys(
+    [node({ id: 'mine' }, [node({ id: 'mine-child' })]), node({ id: 'mine-2' })],
+    [node({ id: 'ann' }, [node({ id: 'ann-child' })]), node({ id: 'carol' })],
+  );
+
+  it('allows a move inside the person own trees, and to the top level', () => {
+    expect(canDropOn(keys, 'mine-child', 'mine-2')).toBe(true);
+    expect(canDropOn(keys, 'mine-child', null)).toBe(true);
+  });
+
+  it('allows a move inside one shared tree', () => {
+    expect(canDropOn(keys, 'ann-child', 'ann')).toBe(true);
+  });
+
+  it('refuses a shared folder on the person own folder, and the other way', () => {
+    expect(canDropOn(keys, 'ann-child', 'mine')).toBe(false);
+    expect(canDropOn(keys, 'mine-child', 'ann')).toBe(false);
+  });
+
+  it('refuses a move between two shared trees, which may be two accounts', () => {
+    expect(canDropOn(keys, 'ann-child', 'carol')).toBe(false);
+  });
+
+  it('refuses a shared folder at the top level, which is the owner own', () => {
+    expect(canDropOn(keys, 'ann-child', null)).toBe(false);
   });
 });

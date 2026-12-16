@@ -21,7 +21,7 @@
  * `@jbroll/rowboat-react` selector, so subscription/re-render behavior matches production —
  * only the context plumbing is faked.
  */
-import { useSelect as useRawSelect } from '@jbroll/rowboat-react';
+import { type FolderRole, useSelect as useRawSelect } from '@jbroll/rowboat-react';
 import {
   compareFolders,
   type RelationalGraph,
@@ -218,6 +218,20 @@ function useFolderTreeMock(_table: string) {
   }, [rows, ready, sharedTops]);
 }
 
+let folderRoles = new Map<string, FolderRole | undefined>();
+
+/** What the `useFolderRole` stand-in answers per folder id; a folder left out is `undefined`, a role not yet known. `{}` resets. */
+export function setFolderRoles(roles: Record<string, FolderRole | undefined>): void {
+  folderRoles = new Map(Object.entries(roles));
+}
+
+let syncStatus = { lastGoodAt: null as number | null };
+
+/** What the `useSyncStatus` stand-in reports; re-render for a change to show. */
+export function setSyncStatus(status: { lastGoodAt: number | null }): void {
+  syncStatus = status;
+}
+
 export interface RenderWithRowboatOptions {
   seed?: Record<string, Row[]>;
 }
@@ -256,6 +270,8 @@ export function rowboatMock(options: RowboatMockOptions = {}) {
     usePort: () => ({ author }),
     useAuthor: () => author,
     useFolderTree: useFolderTreeMock,
+    useFolderRole: (_table: string, id: string) => folderRoles.get(id),
+    useSyncStatus: () => syncStatus,
     useSession: () => ({ isPending: false, data: author ? { user: { id: author } } : null }),
     signIn: { social: vi.fn() },
     signOut: vi.fn(),

@@ -7,6 +7,7 @@ import { useSessionKeyboard } from './useSessionKeyboard';
 interface FixtureProps {
   ids?: string[];
   enabled?: boolean;
+  readOnly?: boolean;
   removeOnToggle?: boolean;
   onToggleChecked?: (id: string) => void;
   onAdd?: () => void;
@@ -17,6 +18,7 @@ interface FixtureProps {
 function Fixture({
   ids: initialIds = ['a', 'b', 'c'],
   enabled = true,
+  readOnly = false,
   removeOnToggle = false,
   onToggleChecked = () => {},
   onAdd = () => {},
@@ -27,6 +29,7 @@ function Fixture({
   const [ids, setIds] = useState(initialIds);
   useSessionKeyboard({
     enabled,
+    readOnly,
     containerRef,
     onToggleChecked: (id) => {
       onToggleChecked(id);
@@ -253,6 +256,30 @@ describe('useSessionKeyboard', () => {
       unmount();
       await user.keyboard('{Escape}');
       expect(onBack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('read-only', () => {
+    it('does not check the focused row or add', async () => {
+      const user = userEvent.setup();
+      const onToggleChecked = vi.fn();
+      const onAdd = vi.fn();
+      render(<Fixture readOnly onToggleChecked={onToggleChecked} onAdd={onAdd} />);
+      await user.keyboard('{ArrowDown}');
+      await user.keyboard(' ');
+      await user.keyboard('n');
+      expect(onToggleChecked).not.toHaveBeenCalled();
+      expect(onAdd).not.toHaveBeenCalled();
+    });
+
+    it('still moves focus and goes back', async () => {
+      const user = userEvent.setup();
+      const onBack = vi.fn();
+      render(<Fixture readOnly onBack={onBack} />);
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement).toHaveAttribute('data-item-id', 'a');
+      await user.keyboard('{Escape}');
+      expect(onBack).toHaveBeenCalled();
     });
   });
 });

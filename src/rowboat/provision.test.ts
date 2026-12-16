@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   ensureUserSettings: vi.fn(async () => undefined),
   seedDefaultFolders: vi.fn(async () => undefined),
-  runCleanupIfNeeded: vi.fn(),
   syncSubscriptionFromBackend: vi.fn(async () => undefined),
 }));
 
@@ -15,9 +14,6 @@ vi.mock('@/services/subscriptionService', () => ({
 vi.mock('@/services/defaultData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/defaultData')>()),
   seedDefaultFolders: h.seedDefaultFolders,
-}));
-vi.mock('@/services/sessionCleanupService', () => ({
-  runCleanupIfNeeded: h.runCleanupIfNeeded,
 }));
 
 import { type ProvisionContext, provision } from './provision';
@@ -58,7 +54,6 @@ describe('provision', () => {
 
     expect(h.ensureUserSettings).toHaveBeenCalledWith({}, ANON_IDENTITY, ANON_IDENTITY);
     expect(h.seedDefaultFolders).not.toHaveBeenCalled();
-    expect(h.runCleanupIfNeeded).not.toHaveBeenCalled();
   });
 
   it('seeds Quick Errands for a signed-in account that never held a folder', async () => {
@@ -66,7 +61,6 @@ describe('provision', () => {
 
     expect(h.ensureUserSettings).toHaveBeenCalledWith({}, 'u1', 'u1');
     expect(h.seedDefaultFolders).toHaveBeenCalledWith({}, 'u1', false);
-    expect(h.runCleanupIfNeeded).toHaveBeenCalled();
     expect(h.syncSubscriptionFromBackend).toHaveBeenCalled();
   });
 

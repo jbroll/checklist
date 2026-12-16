@@ -1,6 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Archive, ArchiveX, Folder, MoreVertical, Pencil, Share2, Trash2 } from 'lucide-react';
-import { lazy, memo, Suspense, useEffect, useState } from 'react';
+import { lazy, memo, Suspense, useContext, useEffect, useState } from 'react';
 import { ListIcon } from '@/components/ui/BrandIcon';
 import {
   DropdownMenu,
@@ -10,9 +10,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { isTemplateFolder } from '@/hooks';
+import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { useDialog } from '@/lib/dialog-context';
+import type { FolderAccess } from '@/lib/folderAccess';
 import type { FolderRow } from '@/schema/folder';
 import { IndentedRow } from './IndentedRow';
+import { DragRulesContext, FolderAccessContext, useParentAccess } from './treeAccess';
 
 const ShareDialog = lazy(() =>
   import('@/components/sharing/ShareDialog').then((m) => ({ default: m.ShareDialog })),
@@ -23,7 +26,7 @@ interface FolderNodeViewProps {
   level: number;
   hasChildren?: boolean;
   isSelected?: boolean;
-  onSelect?: () => void;
+  onSelect?: (access: FolderAccess) => void;
   onToggleExpand: () => void;
   onRename?: (newName: string) => void;
   onDelete?: () => void;
@@ -63,8 +66,15 @@ export const FolderNodeView = memo(function FolderNodeView({
   const isOrganizational = !isTemplate;
 
   const name = folder.name;
-  const expanded = folder.expanded;
   const folderId = folder.id;
+  const access = useFolderAccess(folderId);
+  const parentAccess = useParentAccess();
+  const { canDropOn } = useContext(DragRulesContext);
+  // The row's expanded flag is shared, so someone who can't write it opens a folder on this device only.
+  const [openHere, setOpenHere] = useState(folder.expanded);
+  const expanded = access.write ? folder.expanded : openHere;
+  const toggleExpand = access.write ? onToggleExpand : () => setOpenHere((open) => !open);
+  const canMove = parentAccess === null ? access.owner : parentAccess.write;
 
   const [isEditing, setIsEditing] = useState(false);
   const [editedName, setEditedName] = useState(name);
@@ -88,14 +98,14 @@ export const FolderNodeView = memo(function FolderNodeView({
   } = useDraggable({
     id: folderId,
     data: { folderId, folder },
-    disabled: false,
+    disabled: !canMove,
   });
 
   // Droppable setup - ONLY organizational folders can accept drops
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `drop-${folderId}`,
     data: { isFolder: isOrganizational, folderId },
-    disabled: !isOrganizational,
+    disabled: !isOrganizational || !access.write || !canDropOn(folderId),
   });
 
   const handleStartEdit = () => {
@@ -166,7 +176,7 @@ export const FolderNodeView = memo(function FolderNodeView({
 
   const handleClick = () => {
     if (!isEditing && onSelect) {
-      onSelect();
+      onSelect(access);
     }
   };
 
@@ -183,7 +193,7 @@ export const FolderNodeView = memo(function FolderNodeView({
         <IndentedRow
           level={level}
           expanded={expanded}
-          onToggleExpand={onToggleExpand}
+          onToggleExpand={toggleExpand}
           hasChildren={hasChildren}
           className="group"
         >
@@ -233,7 +243,7 @@ export const FolderNodeView = memo(function FolderNodeView({
               <Archive className="h-4 w-4 shrink-0 text-content-disabled" />
             )}
 
-            {!isEditing && (
+            {!isEditing && access.write && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -250,11 +260,15 @@ export const FolderNodeView = memo(function FolderNodeView({
                     <Pencil className="mr-2 h-4 w-4" />
                     Rename
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setShowShareDialog(true)}>
-                    <Share2 className="mr-2 h-4 w-4" />
-                    Share
-                  </DropdownMenuItem>
+                  {access.share && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setShowShareDialog(true)}>
+                        <Share2 className="mr-2 h-4 w-4" />
+                        Share
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   {/* TODO: Duplicate/Autocomplete — items-tree features not
                       ported to rowboat yet; Import/Export now live on the tree row itself
                       (template-level) via TreeViewHeader, not this per-folder menu. */}
@@ -288,11 +302,15 @@ export const FolderNodeView = memo(function FolderNodeView({
         </IndentedRow>
       </div>
 
-      {children}
+      {expanded && (
+        <FolderAccessContext.Provider value={access}>{children}</FolderAccessContext.Provider>
+      )}
 
-      <Suspense fallback={null}>
-        <ShareDialog open={showShareDialog} onOpenChange={setShowShareDialog} folder={folder} />
-      </Suspense>
+      {access.share && showShareDialog && (
+        <Suspense fallback={null}>
+          <ShareDialog open={showShareDialog} onOpenChange={setShowShareDialog} folder={folder} />
+        </Suspense>
+      )}
     </div>
   );
 });

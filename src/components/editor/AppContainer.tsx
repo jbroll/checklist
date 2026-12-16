@@ -3,6 +3,8 @@ import { UpgradeBanner } from '@/components/billing';
 import { TreeView } from '@/components/tree';
 import { LoadingScreen } from '@/components/ui/loading';
 import { ItemLimitExceededError, useCheckListHierarchy, useFolder, useOwnListCount } from '@/hooks';
+import { useSessionCleanup } from '@/hooks/useSessionCleanup';
+import type { FolderAccess } from '@/lib/folderAccess';
 import { useDialogManager } from '@/lib/useDialogManager';
 import { useNavigationHistory } from '@/lib/useNavigationHistory';
 import { useTemplateNavigation } from '@/lib/useTemplateNavigation';
@@ -14,6 +16,10 @@ import { DialogManager, type SessionExportData } from './DialogManager';
 // Lazy load heavy components to reduce initial bundle
 const SessionView = lazy(() =>
   import('@/components/session/SessionView').then((m) => ({ default: m.SessionView })),
+);
+
+const ReadOnlyListView = lazy(() =>
+  import('@/components/session/ReadOnlyListView').then((m) => ({ default: m.ReadOnlyListView })),
 );
 
 interface AppContainerProps {
@@ -58,6 +64,7 @@ export function AppContainer({
   });
 
   const listCount = useOwnListCount();
+  useSessionCleanup();
 
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [sessionExportData, setSessionExportData] = useState<SessionExportData | null>(null);
@@ -113,17 +120,17 @@ export function AppContainer({
     }
   };
 
-  const handleTemplateSelect = async (templateId: string) => {
+  const handleTemplateSelect = async (templateId: string, access: FolderAccess) => {
     const sessions = sessionService.getSessions(g, templateId).filter((s) => !s.archived);
 
-    let sessionId: string;
+    let sessionId: string | null;
     if (sessions.length > 0) {
       const latest = sessions.reduce((latest, current) =>
         current.createdAt > latest.createdAt ? current : latest,
       );
       sessionId = latest.id;
     } else {
-      sessionId = await sessionService.createSession(g, templateId);
+      sessionId = access.write ? await sessionService.createSession(g, templateId) : null;
     }
 
     selectTemplate(templateId);
@@ -139,6 +146,13 @@ export function AppContainer({
   // back/forward toggle the tree↔session view.
   if (navState.view === 'session') {
     if (sessionTemplate) {
+      if (navState.sessionId === null) {
+        return (
+          <Suspense fallback={<LoadingScreen />}>
+            <ReadOnlyListView template={sessionTemplate} onBack={handleBackToTemplates} />
+          </Suspense>
+        );
+      }
       return (
         <Suspense fallback={<LoadingScreen />}>
           <SessionView
@@ -168,8 +182,8 @@ export function AppContainer({
           selectedFolderId={selectedFolderId}
           selectionHandlers={{
             onFolderSelect: selectFolder,
-            onTemplateSelect: (templateId) => {
-              void handleTemplateSelect(templateId);
+            onTemplateSelect: (templateId, access) => {
+              void handleTemplateSelect(templateId, access);
             },
             onOpenSession: (templateId, sessionId) => {
               selectTemplate(templateId);

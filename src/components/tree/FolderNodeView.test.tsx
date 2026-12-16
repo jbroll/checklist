@@ -11,23 +11,33 @@
 
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FolderRow } from '@/schema/folder';
 import { makeFolderRow } from '@/test/folderRow';
+import { makeGraph, setActiveGraph, setFolderRoles } from '@/test/rowboat';
 import { FolderNodeView } from './FolderNodeView';
+import { DragRulesContext, FolderAccessContext } from './treeAccess';
+
+const dnd = vi.hoisted(() => ({
+  draggable: vi.fn(),
+  droppable: vi.fn(),
+}));
+
+vi.mock('@/rowboat', async () => {
+  const { rowboatMock } = await import('@/test/rowboat');
+  return rowboatMock();
+});
 
 // Mock dnd-kit
 vi.mock('@dnd-kit/core', () => ({
-  useDraggable: () => ({
-    attributes: {},
-    listeners: {},
-    setNodeRef: vi.fn(),
-    isDragging: false,
-  }),
-  useDroppable: () => ({
-    setNodeRef: vi.fn(),
-    isOver: false,
-  }),
+  useDraggable: (options: unknown) => {
+    dnd.draggable(options);
+    return { attributes: {}, listeners: {}, setNodeRef: vi.fn(), isDragging: false };
+  },
+  useDroppable: (options: unknown) => {
+    dnd.droppable(options);
+    return { setNodeRef: vi.fn(), isOver: false };
+  },
 }));
 
 // Mock dialog context
@@ -48,6 +58,10 @@ function makeFolder(overrides: Partial<FolderRow> = {}): FolderRow {
 }
 
 describe('FolderNodeView', () => {
+  beforeEach(() => {
+    setFolderRoles({});
+    setActiveGraph(makeGraph());
+  });
   afterEach(() => {
     vi.clearAllMocks();
   });
@@ -249,12 +263,119 @@ describe('FolderNodeView', () => {
   describe('children', () => {
     it('renders children when provided', () => {
       render(
-        <FolderNodeView {...defaultProps}>
+        <FolderNodeView {...defaultProps} folder={makeFolder({ expanded: true })}>
           <div data-testid="child-content">Child Content</div>
         </FolderNodeView>,
       );
 
       expect(screen.getByTestId('child-content')).toBeInTheDocument();
+    });
+  });
+
+  describe('roles', () => {
+    const roleOf = (role: 'reader' | 'writer' | 'admin' | null, isOwner = false, lost = false) => ({
+      role,
+      isOwner,
+      lost,
+    });
+
+    async function menuItems(folder = defaultProps.folder) {
+      const user = userEvent.setup();
+      render(<FolderNodeView {...defaultProps} folder={folder} />);
+      await user.click(screen.getByRole('button', { name: /more options/i }));
+      return screen.queryAllByRole('menuitem').map((item) => item.textContent);
+    }
+
+    it('gives a reader no action, no drag and no drop', async () => {
+      const folder = makeFolder({ type: 'folder' });
+      setFolderRoles({ [folder.id]: roleOf('reader') });
+      render(<FolderNodeView {...defaultProps} folder={folder} />);
+      expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+      expect(dnd.droppable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+    });
+
+    it('has no menu for a reader', () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('reader') });
+      render(<FolderNodeView {...defaultProps} />);
+      expect(screen.queryByRole('button', { name: /more options/i })).not.toBeInTheDocument();
+    });
+
+    it('gives a writer every action but Share', async () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('writer') });
+      expect(await menuItems()).toEqual(['Rename', 'Archive', 'Delete']);
+    });
+
+    it('gives an admin Share too', async () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('admin') });
+      expect(await menuItems()).toEqual(['Rename', 'Share', 'Archive', 'Delete']);
+    });
+
+    it('keeps every action while the role is unknown', async () => {
+      expect(await menuItems()).toEqual(['Rename', 'Share', 'Archive', 'Delete']);
+    });
+
+    it('offers no Share on an unsent item that cannot be saved where it is', async () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf(null) });
+      expect(await menuItems()).toEqual(['Rename', 'Archive', 'Delete']);
+    });
+
+    it('treats a lost folder as a reader', () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('writer', false, true) });
+      render(<FolderNodeView {...defaultProps} />);
+      expect(screen.queryByRole('button', { name: /more options/i })).not.toBeInTheDocument();
+    });
+
+    it('lets a writer drag a folder out of a parent it writes', () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('writer') });
+      render(
+        <FolderAccessContext.Provider value={{ write: true, share: false, owner: false }}>
+          <FolderNodeView {...defaultProps} />
+        </FolderAccessContext.Provider>,
+      );
+      expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: false }));
+    });
+
+    it('lets only the owner drag a top-level folder', () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('writer') });
+      const { unmount } = render(<FolderNodeView {...defaultProps} />);
+      expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+      unmount();
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('admin', true) });
+      render(<FolderNodeView {...defaultProps} />);
+      expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: false }));
+    });
+
+    it('offers no drop where the rules say the drag would be refused', () => {
+      render(
+        <DragRulesContext.Provider value={{ canDropOn: () => false }}>
+          <FolderNodeView {...defaultProps} folder={makeFolder({ type: 'folder' })} />
+        </DragRulesContext.Provider>,
+      );
+      expect(dnd.droppable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+    });
+
+    it('opens a reader folder without writing the shared row', async () => {
+      const user = userEvent.setup();
+      const onToggleExpand = vi.fn();
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('reader') });
+      render(
+        <FolderNodeView {...defaultProps} onToggleExpand={onToggleExpand} hasChildren>
+          <p>inside</p>
+        </FolderNodeView>,
+      );
+      expect(screen.queryByText('inside')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /expand/i }));
+      expect(screen.getByText('inside')).toBeInTheDocument();
+      expect(onToggleExpand).not.toHaveBeenCalled();
+    });
+
+    it('passes the role to the selection handler', async () => {
+      const user = userEvent.setup();
+      const onSelect = vi.fn();
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('reader') });
+      render(<FolderNodeView {...defaultProps} onSelect={onSelect} />);
+      await user.click(screen.getByText('Test Folder'));
+      expect(onSelect).toHaveBeenCalledWith({ write: false, share: false, owner: false });
     });
   });
 });

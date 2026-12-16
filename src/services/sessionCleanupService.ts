@@ -26,7 +26,11 @@ function markCleanupRun(): void {
   localStorage.setItem(CLEANUP_KEY, Date.now().toString());
 }
 
-export async function cleanupExpiredSessions(g: Graph): Promise<number> {
+/** Archives expired sessions on the lists in `ownListIds`: a list shared with the person is not theirs to clean. */
+export async function cleanupExpiredSessions(
+  g: Graph,
+  ownListIds: ReadonlySet<string>,
+): Promise<number> {
   const retentionDays = getSessionRetentionDays(g);
   if (retentionDays === -1) {
     markCleanupRun();
@@ -35,7 +39,7 @@ export async function cleanupExpiredSessions(g: Graph): Promise<number> {
 
   const cutoff = Date.now() - retentionDays * CLEANUP_INTERVAL_MS;
   let archived = 0;
-  for (const template of getAllTemplates(g)) {
+  for (const template of getAllTemplates(g).filter((t) => ownListIds.has(t.id))) {
     for (const session of template.sessions) {
       if (session.archived || session.createdAt >= cutoff) continue;
       await archiveSession(g, template.id, session.id);
@@ -50,10 +54,10 @@ export async function cleanupExpiredSessions(g: Graph): Promise<number> {
   return archived;
 }
 
-export function runCleanupIfNeeded(g: Graph): void {
+export function runCleanupIfNeeded(g: Graph, ownListIds: ReadonlySet<string>): void {
   if (!shouldRunCleanup()) return;
   setTimeout(() => {
-    cleanupExpiredSessions(g).catch((error) => {
+    cleanupExpiredSessions(g, ownListIds).catch((error) => {
       if (import.meta.env.DEV) console.error('[session-cleanup] Error during cleanup:', error);
     });
   }, 5000);

@@ -5,7 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
  */
 export type NavState =
   | { view: 'main' }
-  | { view: 'session'; templateId: string; sessionId: string; editing?: boolean };
+  /** `sessionId` is null for a list with no session that the person may only read. */
+  | { view: 'session'; templateId: string; sessionId: string | null; editing?: boolean };
+
+const NO_SESSION = 'none';
 
 /**
  * Parse URL hash to determine navigation state
@@ -24,7 +27,7 @@ function parseHash(hash: string): NavState {
     return {
       view: 'session',
       templateId: sessionEditMatch[1],
-      sessionId: sessionEditMatch[2],
+      sessionId: sessionEditMatch[2] === NO_SESSION ? null : sessionEditMatch[2],
       editing: true,
     };
   }
@@ -35,7 +38,7 @@ function parseHash(hash: string): NavState {
     return {
       view: 'session',
       templateId: sessionMatch[1],
-      sessionId: sessionMatch[2],
+      sessionId: sessionMatch[2] === NO_SESSION ? null : sessionMatch[2],
     };
   }
 
@@ -50,9 +53,9 @@ function stateToHash(state: NavState): string {
   switch (state.view) {
     case 'session':
       if (state.editing) {
-        return `#session/${state.templateId}/${state.sessionId}/edit`;
+        return `#session/${state.templateId}/${state.sessionId ?? NO_SESSION}/edit`;
       }
-      return `#session/${state.templateId}/${state.sessionId}`;
+      return `#session/${state.templateId}/${state.sessionId ?? NO_SESSION}`;
     default:
       return '';
   }

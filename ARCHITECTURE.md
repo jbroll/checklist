@@ -68,6 +68,25 @@ this device until the first pull. Siblings sort by `sort_key`. A drop between tw
 folder `before` the sibling after the drop zone, and a drop where the folder already is writes
 nothing.
 
+What the person may do in a folder comes from `useFolderRole` through `folderAccess`
+(`src/lib/folderAccess.ts`), read with `useFolderAccess(id)`. A reader may not create, rename, move,
+archive, delete or edit items and sessions. A writer may do all of those. An admin or the owner may
+also share. While the role is unknown every action stays available, because a refused change is
+kept. A lost folder is read-only. An unsent item that can't be saved where it is (`role: null`,
+not owner) keeps its actions but has no Share. The server checks every write, so this only decides
+what the screen offers.
+
+A reader opens a folder on this device only, since the `expanded` flag lives on the shared row. A
+reader who opens a list with no session sees its items in `ReadOnlyListView`: no session is created.
+A session screen over a list that can't be written shows the checked state but offers no checking,
+New, add or view change.
+
+A drag is offered only where the server accepts the move. Moving needs writer on the folder it
+leaves and the one it enters, the top level is the owner's, and a move into another account's tree
+is refused. `treeKeys` and `canDropOn` (`treeNodes.ts`) put every own folder in one tree and each
+shown shared top in its own, because two shared tops may belong to two accounts. A shared folder
+dropped on one of the person's own is refused for that reason.
+
 The list limit counts the lists in `mine` that are neither archived nor under an archived folder
 (`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so
 `subscriptionService` takes the count as an argument and the screens that show or check it wait for
@@ -200,7 +219,19 @@ pending-invite lists and for invite, remove and revoke. It offers Copy link (`se
 Email invite, and sends the folder name as `targetName` (folded to one line, cut to 200 characters)
 so the email and the accept page name the list. Collaborators show by name, or by email when the
 name is null; a member whose account was deleted still holds the membership and shows as "Deleted
-account (<account id>)" with Remove. Errors are shown by `SharingError.code`:
+account (<account id>)" with Remove. Below them the dialog lists, by the name of the folder each is
+on, the grants and pending invites on folders under this one (`accessBelow`), each with Remove or
+Revoke. A grant on a deleted folder is listed as "Deleted folder", and a grant on an account's own
+root group has no Remove. When `accessBelow` is null the dialog says it couldn't load it, never
+that nobody has access. A folder just created has no group on the server until its first push, so
+while `useFolderRole` says the person owns it and the collaborator list answers 403 `forbidden`
+(which a failed request never does for someone with access), the dialog says "Saving this folder"
+(and that the device is offline, when it is) and reloads after each good sync round. Any other
+failure shows its error, with whatever loaded.
+
+Session retention cleanup (`useSessionCleanup`, mounted in `AppContainer`) starts once the tree is
+`ready` and archives expired sessions only on lists in `mine`; a list shared with the person is not
+theirs to clean. Errors are shown by `SharingError.code`:
 `root_group` (the folder is still in the account's private root group), `forbidden` (not an admin of
 the folder), otherwise a generic message. Every message on the dialog and the invite page ends with
 the error code, or the HTTP status when there is none (`sharingErrorText.ts`), and the full error

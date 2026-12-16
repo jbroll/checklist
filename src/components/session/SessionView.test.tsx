@@ -19,7 +19,8 @@ import { SessionView } from './SessionView';
 // service calls were made "with mockGraph"), and `useSelect(fn)` just invokes the selector —
 // reactivity isn't under test here, only that SessionView reads through it correctly. The
 // `user_settings` row list is mutable per-test via `setUserSettingsRow`.
-const { mockGraph, setUserSettingsRow } = vi.hoisted(() => {
+const { mockGraph, setUserSettingsRow, folderRole } = vi.hoisted(() => {
+  const folderRole: { current: unknown } = { current: undefined };
   let rows: Array<{ $data: Record<string, unknown> }> = [
     { $data: { view_template_category_expanded: {} } },
   ];
@@ -29,12 +30,13 @@ const { mockGraph, setUserSettingsRow } = vi.hoisted(() => {
   const setUserSettingsRow = (data: Record<string, unknown>) => {
     rows = [{ $data: data }];
   };
-  return { mockGraph, setUserSettingsRow };
+  return { mockGraph, setUserSettingsRow, folderRole };
 });
 
 vi.mock('@/rowboat', () => ({
   useRowboat: () => mockGraph,
   useSelect: (fn: () => unknown) => fn(),
+  useFolderRole: () => folderRole.current,
 }));
 
 // Mock navigation history hook
@@ -187,6 +189,7 @@ describe('SessionView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setUserSettingsRow({ view_template_category_expanded: {} });
+    folderRole.current = undefined;
     // Reset navigation state
     mockNavState = {
       view: 'session',

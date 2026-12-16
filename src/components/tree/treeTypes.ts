@@ -1,3 +1,4 @@
+import type { FolderAccess } from '@/lib/folderAccess';
 import type { FolderRow } from '@/schema/folder';
 
 export interface TreeNode {
@@ -12,7 +13,7 @@ export interface TreeNode {
 
 export interface TreeViewSelectionHandlers {
   onFolderSelect?: (folderId: string) => void;
-  onTemplateSelect?: (templateId: string) => void;
+  onTemplateSelect?: (templateId: string, access: FolderAccess) => void;
   onOpenSession?: (templateId: string, sessionId: string) => void;
   onExportSession?: (templateId: string, sessionId: string) => void;
 }

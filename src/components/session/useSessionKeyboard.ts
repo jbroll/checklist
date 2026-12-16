@@ -2,6 +2,8 @@ import { type RefObject, useEffect, useRef } from 'react';
 
 interface UseSessionKeyboardOptions {
   enabled: boolean;
+  /** Moving between rows and going back stay; checking a row and adding do not. */
+  readOnly: boolean;
   containerRef: RefObject<HTMLElement | null>;
   onToggleChecked: (itemId: string) => void;
   onAdd: () => void;
@@ -58,6 +60,7 @@ export function useSessionKeyboard(options: UseSessionKeyboardOptions) {
     };
 
     const toggleFocusedRow = () => {
+      if (optionsRef.current.readOnly) return false;
       const active = document.activeElement;
       if (!(active instanceof HTMLElement) || !active.matches(ROW_SELECTOR)) return false;
       const all = rows();
@@ -89,6 +92,7 @@ export function useSessionKeyboard(options: UseSessionKeyboardOptions) {
           break;
         case 'n':
         case 'N':
+          if (optionsRef.current.readOnly) break;
           optionsRef.current.onAdd();
           handled = true;
           break;

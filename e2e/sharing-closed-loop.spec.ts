@@ -8,7 +8,7 @@
  */
 import { type Browser, expect, test } from '@playwright/test';
 import { uniqueFolderName } from './helpers/folder-name';
-import { createFolder, openShareDialog, waitForFolderPush } from './helpers/invite-helper';
+import { createFolder, openShareDialog } from './helpers/invite-helper';
 import { signUpAndSignIn, uniqueAuthedEmail } from './helpers/rowboat-auth';
 
 const PASSWORD = 'Checklist-Sharing-Test-2026!';
@@ -31,10 +31,7 @@ test('an invited user accepts and sees the shared folder', async ({ browser }) =
   try {
     // --- A: create a folder and an invite for B's address.
     await signUpAndSignIn(a.page, { email: A_EMAIL, password: PASSWORD, name: 'Share Owner' });
-    // The push that carries the folder also makes its group, and only then is A its admin.
-    const pushed = waitForFolderPush(a.page, FOLDER);
     await createFolder(a.page, FOLDER);
-    await pushed;
     await openShareDialog(a.page, FOLDER);
 
     const dialog = a.page.getByRole('dialog');

@@ -13,6 +13,7 @@ import {
   User,
   Zap,
 } from 'lucide-react';
+import { useContext } from 'react';
 import { BrandIcon } from '@/components/ui/BrandIcon';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,10 +26,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { brand } from '@/lib/brand';
+import { DragRulesContext } from './treeAccess';
 
 interface TreeViewHeaderProps {
   isDragging?: boolean;
   canCreateFolderOrList: boolean;
+  canImport: boolean;
   showArchivedTemplates?: boolean;
   showArchivedSessions?: boolean;
   hideArchivedTemplatesToggle?: boolean;
@@ -65,6 +68,7 @@ interface TreeViewHeaderProps {
 export function TreeViewHeader({
   isDragging = false,
   canCreateFolderOrList,
+  canImport,
   showArchivedTemplates = false,
   showArchivedSessions = false,
   hideArchivedTemplatesToggle = false,
@@ -91,10 +95,12 @@ export function TreeViewHeader({
   maxLists = 3,
   onUpgradeClick,
 }: TreeViewHeaderProps) {
+  const { canDropOn } = useContext(DragRulesContext);
   // Droppable setup for root-level drops (always called for hooks rules)
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: 'drop-__ROOT_DROP_ZONE__',
     data: { path: '__ROOT_DROP_ZONE__' },
+    disabled: !canDropOn(null),
   });
 
   // Only use drag-and-drop functionality when enabled
@@ -181,7 +187,7 @@ export function TreeViewHeader({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={onImport}>
+                <DropdownMenuItem onClick={onImport} disabled={!canImport}>
                   <Upload className="mr-2 h-4 w-4" />
                   Import
                 </DropdownMenuItem>

@@ -194,6 +194,9 @@ data into `useState`.
 - **Own and shared folders** come from `useFolderTree('folder')` (`@/rowboat`): `mine` is the account's
   own trees, `shared` everything else visible. The list limit is `useOwnListCount()`, a number or null
   while not `ready`. Pass it into `subscriptionService`; never work out ownership from `created_by`.
+- **What the person may do in a folder** comes from `useFolderAccess(id)` (`write`, `share`, `owner`),
+  which wraps `useFolderRole` in one rule, `folderAccess` (`src/lib/folderAccess.ts`). Don't compare roles
+  in components. Any new write path checks `write`: a reader's write is refused and dropped.
 - **Moving a folder** is `moveNode(id, parentId, before?)`, with `before` the id of the sibling it goes
   ahead of.
 

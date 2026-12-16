@@ -32,6 +32,8 @@ const seed = (sessions: ReturnType<typeof session>[]) =>
     ],
   });
 
+const own = new Set(['t1']);
+
 const sessionsOf = (g: ReturnType<typeof makeGraph>) => {
   const node = g.folder('t1');
   if (!node) throw new Error('template t1 not found');
@@ -48,7 +50,7 @@ describe('cleanupExpiredSessions', () => {
     vi.spyOn(subscriptionService, 'getSessionRetentionDays').mockReturnValue(30);
     const g = seed([session('old', NOW - 40 * DAY), session('fresh', NOW - 1 * DAY)]);
 
-    const count = await cleanupExpiredSessions(g);
+    const count = await cleanupExpiredSessions(g, own);
 
     expect(count).toBe(1);
     const byId = Object.fromEntries(sessionsOf(g).map((s) => [s.id, s.archived]));
@@ -56,11 +58,36 @@ describe('cleanupExpiredSessions', () => {
     expect(byId.fresh).toBe(false);
   });
 
+  it('leaves lists that are not in the person own trees alone', async () => {
+    vi.spyOn(subscriptionService, 'getSessionRetentionDays').mockReturnValue(30);
+    const old = [session('old', NOW - 40 * DAY)];
+    const g = makeGraph({
+      folder: ['own', 'asWriter', 'asReader'].map(
+        (id) =>
+          ({ id, type: 'template-folder', items: {}, sessions: old, default_items: {} }) as never,
+      ),
+    });
+
+    const count = await cleanupExpiredSessions(g, new Set(['own']));
+
+    expect(count).toBe(1);
+    const archived = (id: string) => {
+      const node = g.folder(id);
+      if (!node) throw new Error(id);
+      return parseFolderRow(node.$data).sessions[0].archived;
+    };
+    expect([archived('own'), archived('asWriter'), archived('asReader')]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it('is a no-op under unlimited retention (-1)', async () => {
     vi.spyOn(subscriptionService, 'getSessionRetentionDays').mockReturnValue(-1);
     const g = seed([session('old', NOW - 999 * DAY)]);
 
-    expect(await cleanupExpiredSessions(g)).toBe(0);
+    expect(await cleanupExpiredSessions(g, own)).toBe(0);
     expect(sessionsOf(g)[0].archived).toBe(false);
   });
 

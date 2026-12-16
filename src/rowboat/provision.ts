@@ -2,7 +2,6 @@ import type { RowboatDb } from '@jbroll/rowboat-client';
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import type { schema } from '@/schema/folder';
 import { seedDefaultFolders, shouldSeedDefaultFolders } from '@/services/defaultData';
-import { runCleanupIfNeeded } from '@/services/sessionCleanupService';
 import { ensureUserSettings, syncSubscriptionFromBackend } from '@/services/subscriptionService';
 
 export interface ProvisionContext {
@@ -30,7 +29,6 @@ export async function provision({ graph, db, identity, author }: ProvisionContex
   }
 
   if (author) {
-    runCleanupIfNeeded(graph);
     void syncSubscriptionFromBackend(graph).catch((err) => {
       console.error('[rowboat] subscription re-sync failed:', err);
     });

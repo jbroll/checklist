@@ -2,13 +2,15 @@ import { closestCenter, DndContext, DragOverlay } from '@dnd-kit/core';
 import { useCallback, useMemo, useState } from 'react';
 import { InstallInstructionsDialog } from '@/components/ui/InstallInstructionsDialog';
 import { isTemplateFolder, useCheckListHierarchy, useFolder } from '@/hooks';
+import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { usePWAInstall } from '@/lib/usePWAInstall';
 import { useFolderTree, usePort } from '@/rowboat';
 import { FolderNodeView } from './FolderNodeView';
 import { ReorderDropZone } from './ReorderDropZone';
 import { SessionRowView } from './SessionRowView';
 import { TreeViewHeader } from './TreeViewHeader';
-import { toTreeNodes } from './treeNodes';
+import { DragRulesContext } from './treeAccess';
+import { canDropOn, toTreeNodes, treeKeys } from './treeNodes';
 import type {
   TreeNode,
   TreeViewArchiveSettings,
@@ -67,6 +69,8 @@ export function TreeView({
   const { mine, shared, ready } = useFolderTree('folder');
 
   const ownIds = useMemo(() => idsIn(mine), [mine]);
+  const keys = useMemo(() => treeKeys(mine, shared), [mine, shared]);
+  const selectedAccess = useFolderAccess(selectedFolderId ?? null);
 
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [showArchivedTemplates, setShowArchivedTemplates] = useState(false);
@@ -93,6 +97,13 @@ export function TreeView({
   } = useTreeDragDrop({ findById, isOwn: (id) => ownIds.has(id), moveNode });
 
   const selectedFolder = useFolder(selectedFolderId ?? null) ?? null;
+  const dragRules = useMemo(
+    () => ({
+      canDropOn: (destId: string | null) =>
+        activeFolderId === null || canDropOn(keys, activeFolderId, destId),
+    }),
+    [keys, activeFolderId],
+  );
 
   const {
     handleToggleFolderExpand,
@@ -155,9 +166,9 @@ export function TreeView({
         level={node.level}
         hasChildren={hasChildren}
         isSelected={selectedFolderId === folder.id || selectedTemplateId === folder.id}
-        onSelect={() => {
+        onSelect={(access) => {
           onFolderSelect?.(folder.id);
-          if (isTemplate) onTemplateSelect?.(folder.id);
+          if (isTemplate) onTemplateSelect?.(folder.id, access);
         }}
         onToggleExpand={() => handleToggleFolderExpand(folder)}
         onRename={(newName) => handleRenameFolder(folder, newName)}
@@ -167,123 +178,125 @@ export function TreeView({
         onAutoEditStarted={() => setEditingFolderId(null)}
         hideArchiveAction={hideArchiveAction}
       >
-        {folder.expanded && sessionChildren}
-        {folder.expanded &&
-          children.map((childNode, childIndex) => (
-            <div key={childNode.folder.id}>
-              {childIndex === 0 && (
-                <ReorderDropZone
-                  id={`reorder-before-${childNode.folder.id}`}
-                  beforeItemId={childNode.folder.id}
-                  parentId={folder.id}
-                  isDragging={!!activeFolderId}
-                />
-              )}
-              {renderNode(childNode)}
+        {sessionChildren}
+        {children.map((childNode, childIndex) => (
+          <div key={childNode.folder.id}>
+            {childIndex === 0 && (
               <ReorderDropZone
-                id={`reorder-after-${childNode.folder.id}`}
-                afterItemId={childNode.folder.id}
-                beforeItemId={children[childIndex + 1]?.folder.id}
+                id={`reorder-before-${childNode.folder.id}`}
+                beforeItemId={childNode.folder.id}
                 parentId={folder.id}
                 isDragging={!!activeFolderId}
               />
-            </div>
-          ))}
+            )}
+            {renderNode(childNode)}
+            <ReorderDropZone
+              id={`reorder-after-${childNode.folder.id}`}
+              afterItemId={childNode.folder.id}
+              beforeItemId={children[childIndex + 1]?.folder.id}
+              parentId={folder.id}
+              isDragging={!!activeFolderId}
+            />
+          </div>
+        ))}
       </FolderNodeView>
     );
   };
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <div className="rounded-lg border border-divider-primary bg-surface-elevated flex flex-col flex-1 min-h-0">
-        <TreeViewHeader
-          isDragging={!!activeFolderId}
-          canCreateFolderOrList={ready}
-          showArchivedTemplates={showArchivedTemplates}
-          showArchivedSessions={showArchivedSessions}
-          hideArchivedTemplatesToggle={hideArchivedTemplatesToggle}
-          hideArchivedSessionsToggle={hideArchivedSessionsToggle}
-          onHeaderClick={onHeaderClick || (() => {})}
-          onAddFolder={onAddFolder || (() => {})}
-          onAddTemplate={onAddTemplate || (() => {})}
-          onExport={onExport || (() => {})}
-          onImport={onImport || (() => {})}
-          onToggleShowArchivedTemplates={() => setShowArchivedTemplates((v) => !v)}
-          onToggleShowArchivedSessions={() => setShowArchivedSessions((v) => !v)}
-          onSignOut={onSignOut}
-          onSignIn={onSignIn}
-          onDeleteAccount={onDeleteAccount}
-          isAuthenticated={isAuthenticated}
-          showProfileDialog={showProfileDialog}
-          onShowProfileDialogChange={onShowProfileDialogChange}
-          canInstallApp={showInstallOption}
-          onInstallApp={handleInstallApp}
-          onAbout={() => {
-            window.location.href = '/about.html';
-          }}
-          subscriptionTier={subscriptionTier}
-          listCount={listCount}
-          maxLists={maxLists}
-          onUpgradeClick={onUpgradeClick}
-        />
+    <DragRulesContext.Provider value={dragRules}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
+        <div className="rounded-lg border border-divider-primary bg-surface-elevated flex flex-col flex-1 min-h-0">
+          <TreeViewHeader
+            isDragging={!!activeFolderId}
+            canCreateFolderOrList={ready && selectedAccess.write}
+            canImport={selectedAccess.write}
+            showArchivedTemplates={showArchivedTemplates}
+            showArchivedSessions={showArchivedSessions}
+            hideArchivedTemplatesToggle={hideArchivedTemplatesToggle}
+            hideArchivedSessionsToggle={hideArchivedSessionsToggle}
+            onHeaderClick={onHeaderClick || (() => {})}
+            onAddFolder={onAddFolder || (() => {})}
+            onAddTemplate={onAddTemplate || (() => {})}
+            onExport={onExport || (() => {})}
+            onImport={onImport || (() => {})}
+            onToggleShowArchivedTemplates={() => setShowArchivedTemplates((v) => !v)}
+            onToggleShowArchivedSessions={() => setShowArchivedSessions((v) => !v)}
+            onSignOut={onSignOut}
+            onSignIn={onSignIn}
+            onDeleteAccount={onDeleteAccount}
+            isAuthenticated={isAuthenticated}
+            showProfileDialog={showProfileDialog}
+            onShowProfileDialogChange={onShowProfileDialogChange}
+            canInstallApp={showInstallOption}
+            onInstallApp={handleInstallApp}
+            onAbout={() => {
+              window.location.href = '/about.html';
+            }}
+            subscriptionTier={subscriptionTier}
+            listCount={listCount}
+            maxLists={maxLists}
+            onUpgradeClick={onUpgradeClick}
+          />
 
-        {!ready ? (
-          <output className="block p-8 text-center text-content-tertiary">Loading…</output>
-        ) : folderTree.length === 0 && sharedTree.length === 0 ? (
-          <div className="p-8 text-center text-content-tertiary">
-            <p>No lists yet.</p>
-            <p className="mt-1 text-sm">Create a folder to organize your list items.</p>
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto min-h-0">
-            <div className="divide-y divide-divider-secondary p-2">
-              {folderTree.map((node, index) => (
-                <div key={node.folder.id}>
-                  {index === 0 && (
+          {!ready ? (
+            <output className="block p-8 text-center text-content-tertiary">Loading…</output>
+          ) : folderTree.length === 0 && sharedTree.length === 0 ? (
+            <div className="p-8 text-center text-content-tertiary">
+              <p>No lists yet.</p>
+              <p className="mt-1 text-sm">Create a folder to organize your list items.</p>
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto min-h-0">
+              <div className="divide-y divide-divider-secondary p-2">
+                {folderTree.map((node, index) => (
+                  <div key={node.folder.id}>
+                    {index === 0 && (
+                      <ReorderDropZone
+                        id={`reorder-before-${node.folder.id}`}
+                        beforeItemId={node.folder.id}
+                        isDragging={!!activeFolderId}
+                      />
+                    )}
+                    {renderNode(node)}
                     <ReorderDropZone
-                      id={`reorder-before-${node.folder.id}`}
-                      beforeItemId={node.folder.id}
+                      id={`reorder-after-${node.folder.id}`}
+                      afterItemId={node.folder.id}
+                      beforeItemId={folderTree[index + 1]?.folder.id}
                       isDragging={!!activeFolderId}
                     />
-                  )}
-                  {renderNode(node)}
-                  <ReorderDropZone
-                    id={`reorder-after-${node.folder.id}`}
-                    afterItemId={node.folder.id}
-                    beforeItemId={folderTree[index + 1]?.folder.id}
-                    isDragging={!!activeFolderId}
-                  />
-                </div>
-              ))}
-              {sharedTree.length > 0 && (
-                <section aria-label="Shared with me" className="pt-2">
-                  <h2 className="px-2 py-1 text-xs font-medium uppercase text-content-tertiary">
-                    Shared with me
-                  </h2>
-                  {sharedTree.map(renderNode)}
-                </section>
-              )}
+                  </div>
+                ))}
+                {sharedTree.length > 0 && (
+                  <section aria-label="Shared with me" className="pt-2">
+                    <h2 className="px-2 py-1 text-xs font-medium uppercase text-content-tertiary">
+                      Shared with me
+                    </h2>
+                    {sharedTree.map(renderNode)}
+                  </section>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      <DragOverlay>
-        {activeFolderId && selectedFolder ? (
-          <div className="bg-surface-elevated border-2 border-green-500 rounded-md px-3 py-2 shadow-lg opacity-90">
-            <span className="font-medium">{selectedFolder.name}</span>
-          </div>
-        ) : null}
-      </DragOverlay>
+        <DragOverlay>
+          {activeFolderId && selectedFolder ? (
+            <div className="bg-surface-elevated border-2 border-green-500 rounded-md px-3 py-2 shadow-lg opacity-90">
+              <span className="font-medium">{selectedFolder.name}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
 
-      <InstallInstructionsDialog open={showInstallDialog} onOpenChange={setShowInstallDialog} />
-    </DndContext>
+        <InstallInstructionsDialog open={showInstallDialog} onOpenChange={setShowInstallDialog} />
+      </DndContext>
+    </DragRulesContext.Provider>
   );
 }

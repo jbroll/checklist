@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionData } from '@/schema/folder';
 import { makeFolderRow } from '@/test/folderRow';
-import { renderWithRowboat, setTreeControl } from '@/test/rowboat';
+import { renderWithRowboat, setFolderRoles, setTreeControl } from '@/test/rowboat';
 import { TreeView } from './TreeView';
 
 vi.mock('@/lib/dialog-context', () => ({
@@ -23,7 +23,10 @@ function show(rows: ReturnType<typeof row>[], control: Parameters<typeof setTree
 }
 
 describe('TreeView', () => {
-  beforeEach(() => setTreeControl({}));
+  beforeEach(() => {
+    setTreeControl({});
+    setFolderRoles({});
+  });
 
   it('shows the own folders in order of sort_key', () => {
     show([row('b', { sort_key: 'm' }), row('a', { sort_key: 'c' })]);
@@ -108,6 +111,78 @@ describe('TreeView', () => {
     it('is not offered for a list under an archived folder', async () => {
       await showArchived();
       expect(await exportOffered('Archived run')).toBe(false);
+    });
+  });
+
+  describe('with a folder selected that the person may not write', () => {
+    const reader = { role: 'reader' as const, isOwner: false, lost: false };
+    const writer = { role: 'writer' as const, isOwner: false, lost: false };
+
+    function showSelected(selected: string) {
+      setTreeControl({ sharedTops: ['theirs'] });
+      return renderWithRowboat(<TreeView selectedFolderId={selected} />, {
+        seed: { folder: [row('mine', { type: 'folder' }), row('theirs', { type: 'folder' })] },
+      });
+    }
+
+    it('offers no New folder or New list', () => {
+      setFolderRoles({ theirs: reader });
+      showSelected('theirs');
+      expect(screen.queryByRole('button', { name: 'New folder' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'New list' })).not.toBeInTheDocument();
+    });
+
+    it('offers New folder and New list where the person may write', () => {
+      setFolderRoles({ theirs: writer });
+      showSelected('theirs');
+      expect(screen.getByRole('button', { name: 'New folder' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New list' })).toBeInTheDocument();
+    });
+
+    it('disables Import, which would write into the selected folder', async () => {
+      setFolderRoles({ theirs: reader });
+      showSelected('theirs');
+      await userEvent.setup().click(screen.getAllByRole('button', { name: 'More options' })[0]);
+      expect(screen.getByRole('menuitem', { name: 'Import' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+  });
+
+  describe('sessions of a list the person may not write', () => {
+    const session: SessionData = {
+      id: 's1',
+      name: 'Run',
+      itemStates: {},
+      archived: false,
+      categoryExpanded: {},
+      viewMode: 'flat',
+      selectedCount: 0,
+      checkedCount: 0,
+      remainingCount: 0,
+      createdAt: 1,
+      lastActivityAt: 1,
+    };
+
+    async function sessionMenuItems(role: 'reader' | 'writer') {
+      setFolderRoles({ live: { role, isOwner: false, lost: false } });
+      setTreeControl({});
+      renderWithRowboat(<TreeView />, { seed: { folder: [row('live', { sessions: [session] })] } });
+      let el = screen.getByText('Run');
+      while (!within(el).queryByRole('button', { name: 'More options' })) {
+        el = el.parentElement as HTMLElement;
+      }
+      await userEvent.setup().click(within(el).getByRole('button', { name: 'More options' }));
+      return screen.getAllByRole('menuitem').map((item) => item.textContent);
+    }
+
+    it('lets a reader only export', async () => {
+      expect(await sessionMenuItems('reader')).toEqual(['Export']);
+    });
+
+    it('lets a writer rename, export, archive and delete', async () => {
+      expect(await sessionMenuItems('writer')).toEqual(['Rename', 'Export', 'Archive', 'Delete']);
     });
   });
 });

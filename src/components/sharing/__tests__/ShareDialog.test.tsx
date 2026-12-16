@@ -2,6 +2,8 @@ import { SharingError } from '@jbroll/rowboat-sharing-react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FolderRow } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
+import { makeGraph, setActiveGraph, setFolderRoles, setSyncStatus } from '@/test/rowboat';
 
 const mockCreateInvite = vi.fn();
 const mockGetCollaborators = vi.fn();
@@ -31,6 +33,11 @@ vi.mock('@jbroll/rowboat-sharing-react', async (importOriginal) => ({
   }),
 }));
 
+vi.mock('@/rowboat', async () => {
+  const { rowboatMock } = await import('@/test/rowboat');
+  return rowboatMock();
+});
+
 import { inviteTargetName, ShareDialog } from '../ShareDialog';
 
 const folder = { id: 'folder-1', owner_group_id: 'grp_zTest', name: 'Groceries' } as FolderRow;
@@ -55,6 +62,20 @@ beforeEach(() => {
   mockGetUserMemberships.mockResolvedValue([{ groupId: 'grp_zTest', role: 'admin' }]);
   mockGetGroupRole.mockResolvedValue({ role: 'admin', isAdmin: true });
   mockGetAccessBelow.mockResolvedValue({ grants: [], invites: [] });
+  setActiveGraph(
+    makeGraph({
+      folder: [
+        makeFolderRow({
+          id: 'kitchen',
+          name: 'Kitchen',
+          owner_group_id: 'grp_kitchen',
+          parent_id: 'folder-1',
+        }),
+      ],
+    }),
+  );
+  setFolderRoles({ 'folder-1': { role: 'admin', isOwner: true, lost: false } });
+  setSyncStatus({ lastGoodAt: null });
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: vi.fn().mockResolvedValue(undefined) },
     configurable: true,
@@ -220,6 +241,199 @@ describe('ShareDialog', () => {
     expect(screen.getByText(/Pending Invites \(1\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Revoke invite/i }));
     await waitFor(() => expect(mockRevokeInvite).toHaveBeenCalledWith('test-token'));
+  });
+});
+
+const grant = (extra: Record<string, unknown>) => ({
+  accountId: 'acc_bo',
+  email: 'bo@example.com',
+  name: 'Bo',
+  role: 'reader',
+  deleted: false,
+  group: 'grp_kitchen',
+  removed: false,
+  ...extra,
+});
+
+const pendingInvite = (extra: Record<string, unknown>) => ({
+  token: 'tk-deep',
+  recipientEmail: 'cy@example.com',
+  role: 'writer',
+  appRole: null,
+  createdAt: 1,
+  expiresAt: 2,
+  group: 'grp_kitchen',
+  ...extra,
+});
+
+describe('ShareDialog access on folders below', () => {
+  it('lists grants and invites on a folder below, under its name', async () => {
+    mockGetAccessBelow.mockResolvedValue({
+      grants: [grant({})],
+      invites: [pendingInvite({})],
+    });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    const section = await screen.findByRole('region', { name: 'Kitchen' });
+    expect(section).toHaveTextContent('Bo');
+    expect(section).toHaveTextContent('cy@example.com');
+  });
+
+  it('does not list again what is on this folder itself', async () => {
+    mockGetAccessBelow.mockResolvedValue({
+      grants: [grant({ group: 'grp_zTest', accountId: 'acc_u1', name: 'Alice' })],
+      invites: [],
+    });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    await waitFor(() => expect(mockGetAccessBelow).toHaveBeenCalled());
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument();
+  });
+
+  it('removes a grant on a deeper folder with that folder group', async () => {
+    (global as any).confirm = vi.fn().mockReturnValue(true);
+    mockGetAccessBelow.mockResolvedValue({ grants: [grant({})], invites: [] });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Bo' }));
+    await waitFor(() =>
+      expect(mockRemoveCollaborator).toHaveBeenCalledWith('grp_kitchen', 'acc_bo'),
+    );
+  });
+
+  it('revokes an invite on a deeper folder', async () => {
+    (global as any).confirm = vi.fn().mockReturnValue(true);
+    mockGetAccessBelow.mockResolvedValue({ grants: [], invites: [pendingInvite({})] });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Revoke invite for cy@example.com' }),
+    );
+    await waitFor(() => expect(mockRevokeInvite).toHaveBeenCalledWith('tk-deep'));
+  });
+
+  it('shows a grant on a deleted folder as such, with Remove', async () => {
+    mockGetAccessBelow.mockResolvedValue({
+      grants: [grant({ group: 'grp_gone', removed: true })],
+      invites: [],
+    });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    const section = await screen.findByRole('region', { name: 'Deleted folder' });
+    expect(section).toHaveTextContent('Bo');
+    expect(screen.getByRole('button', { name: 'Remove Bo' })).toBeInTheDocument();
+  });
+
+  it('offers no Remove on an account root group, which the server refuses', async () => {
+    mockGetAccessBelow.mockResolvedValue({
+      grants: [grant({ accountId: 'acc_root', name: 'Ann', group: 'acc_root' })],
+      invites: [],
+    });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText('Ann')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Ann' })).not.toBeInTheDocument();
+  });
+
+  it('says the list could not be loaded, not that nobody has access', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setFolderRoles({ 'folder-1': { role: 'admin', isOwner: false, lost: false } });
+    mockGetAccessBelow.mockRejectedValue(new Error('boom'));
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(
+      await screen.findByText(/couldn't load who has access to the folders below/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/nobody|no one/i)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('shows nothing about folders below when there is no access on any', async () => {
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    await waitFor(() => expect(screen.getByText(/No collaborators yet/)).toBeInTheDocument());
+    expect(screen.queryByText(/folders below/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('ShareDialog on a folder not yet saved', () => {
+  const notYetAdmin = () => {
+    mockGetGroupRole.mockResolvedValue({ role: null, isAdmin: false });
+    mockGetCollaborators.mockRejectedValue(new SharingError('requires access', 403, 'forbidden'));
+  };
+
+  it('says it is saving, and offers no invite and no admin error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    notYetAdmin();
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/Saving this folder/)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/colleague@example.com/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only an admin/)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('says so when the device is offline', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    notYetAdmin();
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/offline/i)).toBeInTheDocument();
+    online.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  it('becomes shareable after the next good sync round, without reopening', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    notYetAdmin();
+    const { rerender } = render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    await screen.findByText(/Saving this folder/);
+
+    mockGetGroupRole.mockResolvedValue({ role: 'admin', isAdmin: true });
+    mockGetCollaborators.mockResolvedValue([]);
+    setSyncStatus({ lastGoodAt: 1000 });
+    rerender(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+
+    expect(await screen.findByPlaceholderText(/colleague@example.com/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Saving this folder/)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('shows the error of a failed request for the owner, and what did load', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCollaborators.mockResolvedValue([
+      {
+        accountId: 'acc_u1',
+        email: 'alice@example.com',
+        name: 'Alice',
+        role: 'writer',
+        deleted: false,
+      },
+    ]);
+    mockGetAccessBelow.mockRejectedValue(new SharingError('boom', 502, null));
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.queryByText(/Saving this folder/)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('shows the error when the collaborators request fails for the owner', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCollaborators.mockRejectedValue(new SharingError('down', 503, null));
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
+    expect(screen.queryByText(/Saving this folder/)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('shows the collaborators of a non-admin owner view without a failure notice', async () => {
+    mockGetGroupRole.mockResolvedValue({ role: 'writer', isAdmin: false });
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/No collaborators yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Saving this folder/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument();
+  });
+
+  it('does not say saving to someone who is not the owner', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setFolderRoles({ 'folder-1': { role: 'admin', isOwner: false, lost: false } });
+    notYetAdmin();
+    render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    await waitFor(() => expect(mockGetCollaborators).toHaveBeenCalled());
+    expect(screen.queryByText(/Saving this folder/)).not.toBeInTheDocument();
+    consoleError.mockRestore();
   });
 });
 

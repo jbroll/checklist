@@ -1,11 +1,12 @@
 import { useDraggable } from '@dnd-kit/core';
 import { StickyNote } from 'lucide-react';
-import { memo, useRef, useState } from 'react';
+import { memo, useContext, useRef, useState } from 'react';
 import { useDoubleTap } from '@/lib/useDoubleTap';
 import { useRowboat } from '@/rowboat';
 import type { FolderRow, ItemState, TemplateItem } from '@/schema/folder';
 import * as templateService from '@/services/templateService';
 import { InlineNoteEditor, toggleInlineNote } from './InlineNoteEditor';
+import { ReadOnlyContext } from './readOnly';
 
 interface SessionItemRowProps {
   item: TemplateItem;
@@ -59,6 +60,7 @@ export const SessionItemRow = memo(function SessionItemRow({
   onCancelNote,
 }: SessionItemRowProps) {
   const g = useRowboat();
+  const readOnly = useContext(ReadOnlyContext);
   const [editValue, setEditValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -181,6 +183,20 @@ export const SessionItemRow = memo(function SessionItemRow({
       : 'border-divider-tertiary hover:border-blue-400';
   };
 
+  const checkMark = leftCheckboxChecked && (
+    <svg
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={3}
+      aria-label={leftCheckboxControlsChecked ? 'Checked' : 'Selected'}
+      role="img"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+  );
+
   const handleRowClick = (e: React.MouseEvent) => {
     // Don't trigger selection if clicking on checkbox or delete button
     if ((e.target as HTMLElement).closest('button')) {
@@ -218,46 +234,42 @@ export const SessionItemRow = memo(function SessionItemRow({
         })}
       >
         {/* Left checkbox - Controls selected (available) or checked (selected/checked) */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (isAnyItemBeingEditedOrDragged) {
-              return; // Disable during edit/drag
+        {readOnly ? (
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded border-2 ${getCheckboxClassName()}`}
+          >
+            {checkMark}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isAnyItemBeingEditedOrDragged) {
+                return; // Disable during edit/drag
+              }
+              if (leftCheckboxControlsChecked) {
+                onToggleChecked(item.id);
+              } else {
+                onToggleSelected(item.id);
+              }
+            }}
+            disabled={isAnyItemBeingEditedOrDragged}
+            aria-label={
+              leftCheckboxControlsChecked
+                ? isChecked
+                  ? `Mark ${item.name} as not checked`
+                  : `Mark ${item.name} as checked`
+                : isSelected
+                  ? `Remove ${item.name} from list`
+                  : `Add ${item.name} to list`
             }
-            if (leftCheckboxControlsChecked) {
-              onToggleChecked(item.id);
-            } else {
-              onToggleSelected(item.id);
-            }
-          }}
-          disabled={isAnyItemBeingEditedOrDragged}
-          aria-label={
-            leftCheckboxControlsChecked
-              ? isChecked
-                ? `Mark ${item.name} as not checked`
-                : `Mark ${item.name} as checked`
-              : isSelected
-                ? `Remove ${item.name} from list`
-                : `Add ${item.name} to list`
-          }
-          aria-pressed={leftCheckboxChecked}
-          className={`flex h-6 w-6 items-center justify-center rounded border-2 transition-colors ${getCheckboxClassName()} ${isAnyItemBeingEditedOrDragged ? 'opacity-50 cursor-not-allowed' : ''}`}
-        >
-          {leftCheckboxChecked && (
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={3}
-              aria-label={leftCheckboxControlsChecked ? 'Checked' : 'Selected'}
-              role="img"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          )}
-        </button>
+            aria-pressed={leftCheckboxChecked}
+            className={`flex h-6 w-6 items-center justify-center rounded border-2 transition-colors ${getCheckboxClassName()} ${isAnyItemBeingEditedOrDragged ? 'opacity-50 cursor-not-allowed' : ''}`}
+          >
+            {checkMark}
+          </button>
+        )}
 
         {/* Item name and notes */}
         <div className="flex-1 min-w-0" {...doubleTapHandlers}>
@@ -314,7 +326,7 @@ export const SessionItemRow = memo(function SessionItemRow({
         </div>
 
         {/* Notes icon - visible in available zone (template notes) or zones (session notes) */}
-        {onEditNote && (showNotesIcon ?? true) && (
+        {!readOnly && onEditNote && (showNotesIcon ?? true) && (
           <button
             type="button"
             // Keep focus in the open textarea so the click below closes it instead of a blur
@@ -340,43 +352,44 @@ export const SessionItemRow = memo(function SessionItemRow({
         )}
 
         {/* Right button - Trash icon (visible in available zone when showDeleteIcon, or in selected/checked zones) */}
-        {((showDeleteIcon && zone === 'available') ||
-          zone === 'selected' ||
-          zone === 'checked') && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (isAnyItemBeingEditedOrDragged) {
-                return; // Disable during edit/drag
-              }
-              if (showDeleteIcon && onDeleteItem) {
-                onDeleteItem(item.id);
-              } else {
-                onToggleSelected(item.id);
-              }
-            }}
-            disabled={isAnyItemBeingEditedOrDragged}
-            className={`flex h-6 w-6 items-center justify-center rounded border-2 border-divider-tertiary text-content-tertiary transition-colors hover:border-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 ${isAnyItemBeingEditedOrDragged ? 'opacity-50 cursor-not-allowed' : ''}`}
-            aria-label={showDeleteIcon ? 'Delete item' : 'Deselect item'}
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-              role="img"
-              aria-hidden="true"
+        {!readOnly &&
+          ((showDeleteIcon && zone === 'available') ||
+            zone === 'selected' ||
+            zone === 'checked') && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isAnyItemBeingEditedOrDragged) {
+                  return; // Disable during edit/drag
+                }
+                if (showDeleteIcon && onDeleteItem) {
+                  onDeleteItem(item.id);
+                } else {
+                  onToggleSelected(item.id);
+                }
+              }}
+              disabled={isAnyItemBeingEditedOrDragged}
+              className={`flex h-6 w-6 items-center justify-center rounded border-2 border-divider-tertiary text-content-tertiary transition-colors hover:border-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 ${isAnyItemBeingEditedOrDragged ? 'opacity-50 cursor-not-allowed' : ''}`}
+              aria-label={showDeleteIcon ? 'Delete item' : 'Deselect item'}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-              />
-            </svg>
-          </button>
-        )}
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+                role="img"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                />
+              </svg>
+            </button>
+          )}
       </div>
       {isNoteOpen && onSaveNote && onCancelNote && (
         <InlineNoteEditor
