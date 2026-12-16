@@ -34,14 +34,28 @@ folderOps(g, "folder"): {
   uniqueName(parentId, base): string;
 }
 // @jbroll/rowboat-react
-useFolderTree("folder", { author }): { mine; shared; byId(id) }   // nodes have children and lost
+useFolderTree("folder"): { mine; shared; byId(id); ready }   // nodes have children and lost
 useFolderRole("folder", id): { role: "reader" | "writer" | "admin" | null; isOwner; lost } | undefined // undefined while unknown
-useUnplaced("folder"): { items; place(id, parentId) }
-useRefusedTreeChanges(): { changes; clear() }
+useUnplaced("folder"): { items; place(id, parentId); discard(id) }
+useRefusedTreeChanges(): { changes; clear() } // clears only what it showed
+useDroppedChanges(): { changes; clear() }
 useForgetRows(): (table, id) => Promise<void> // lost rows only
 // @jbroll/rowboat-sharing-react
-useShareManager(...).accessBelow // direct grants and pending invites at or below a folder
+useShareManager(...).accessBelow // null, or direct grants and pending invites at or below a folder
 ```
+
+What these do that isn't visible in the signatures:
+
+- **Ownership comes from the server.** A folder is the person's own when their account owns its group. `created_by` only says who made it, so never use it to decide whose it is.
+- **`useFolderRole`** answers `{ role: null, isOwner: false, lost: false }` for an unsent item that can't be saved where it is. It answers offline from the last reply. A role change that gives or takes no access shows only after a reconnect, a remount or a refused write.
+- **`folderOps` reads the stored rows**, so a folder can be renamed, moved or filled straight after `create` resolves. Two creates started together have no fixed order. `uniqueName` is synchronous and may miss a name created a moment ago.
+- **`accessBelow`** is `null` while it loads, after a failure and for anyone but an admin. Never show `null` as an empty list. A grant with `removed: true` is on a deleted item: show it as one, with Remove. Remove a grant from a deeper item with `remove(accountId, grant.group)`. A grant with `group === accountId` can't be removed (400 `root_owner`), so offer no button.
+- **`useDroppedChanges`** lists unsent edits that this device gave up on. Show it wherever refused changes are shown. It can name an edit that was in fact saved, when the reply to it was lost.
+- **Tests:** a store that implements `MutableStore` needs `stored(table)`. A faked pull reply for a tree table needs `groups` and `foreignGroups`.
+- **`useFolderTree`** returns `ready: false` until ownership is known: show a loading state, not an empty list. Archived and lost rows are included. An unsent item whose folder is gone is in neither `mine` nor `shared`. It shows in `useUnplaced`, so an app without that list seems to lose it.
+- **`useUnplaced`** items carry `content`, the number of unsent rows that `discard(id)` deletes too. Say so before discarding.
+
+`createSyncedRowboat` returns these hooks already bound to the account's store.
 
 ## Decisions
 
