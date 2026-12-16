@@ -31,6 +31,11 @@ export const {
   useAuthor,
   useFolderTree,
   useFolderRole,
+  useUnplaced,
+  useQuarantined,
+  useRefusedTreeChanges,
+  useDroppedChanges,
+  useForgetRows,
   useSyncStatus,
   signOut,
 } = rowboat;

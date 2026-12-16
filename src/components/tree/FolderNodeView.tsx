@@ -15,6 +15,7 @@ import { useDialog } from '@/lib/dialog-context';
 import { canRemoveFolder, type FolderAccess } from '@/lib/folderAccess';
 import type { FolderRow } from '@/schema/folder';
 import { IndentedRow } from './IndentedRow';
+import { LostFolderNotice } from './LostFolderNotice';
 import { DragRulesContext, FolderAccessContext, useParentAccess } from './treeAccess';
 
 const ShareDialog = lazy(() =>
@@ -25,6 +26,8 @@ interface FolderNodeViewProps {
   folder: FolderRow;
   level: number;
   hasChildren?: boolean;
+  /** The top of a lost tree: where its removal from this device is offered. */
+  lostTop?: boolean;
   isSelected?: boolean;
   onSelect?: (access: FolderAccess) => void;
   onToggleExpand: () => void;
@@ -51,6 +54,7 @@ export const FolderNodeView = memo(function FolderNodeView({
   folder,
   level,
   hasChildren = false,
+  lostTop = false,
   isSelected = false,
   onSelect,
   onToggleExpand,
@@ -309,6 +313,8 @@ export const FolderNodeView = memo(function FolderNodeView({
           </div>
         </IndentedRow>
       </div>
+
+      {lostTop && <LostFolderNotice folder={folder} />}
 
       {expanded && (
         <FolderAccessContext.Provider value={access}>{children}</FolderAccessContext.Provider>

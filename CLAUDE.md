@@ -80,7 +80,7 @@ checklist/
 │   ├── rowboat/              # narrow waist: provider (createSyncedRowboat), provision, auth hooks
 │   ├── components/
 │   │   ├── AuthGate.tsx   # Auth wrapper component
-│   │   ├── tree/          # Tree view (folders and items)
+│   │   ├── tree/          # Tree view (folders and items); FolderNotices, LostFolderNotice
 │   │   ├── editor/        # App container and routing
 │   │   ├── session/       # Shopping session interface
 │   │   ├── sharing/ auth/ # Share dialog + invite accept; account-merge flow
@@ -198,6 +198,10 @@ data into `useState`.
   which wraps `useFolderRole` in one rule, `folderAccess` (`src/lib/folderAccess.ts`). Don't compare roles
   in components. Any new write path checks `write`: a reader's write is refused and dropped. Permanent delete of a
   folder also needs `canRemoveFolder`, because it removes the contents before the server can refuse.
+- **Refused and lost work** is shown by `FolderNotices` and `LostFolderNotice` from `useUnplaced`,
+  `useQuarantined`, `useRefusedTreeChanges`, `useDroppedChanges` and `useForgetRows`. Deleting takes the
+  number of unsent items the person agreed to and handles `UnsentWorkError` (`DeleteFlow`). Reason
+  wording is `src/lib/refusalText.ts`.
 - **Moving a folder** is `moveNode(id, parentId, before?)`, with `before` the id of the sibling it goes
   ahead of.
 

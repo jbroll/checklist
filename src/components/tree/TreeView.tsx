@@ -6,6 +6,7 @@ import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { usePWAInstall } from '@/lib/usePWAInstall';
 import { useFolderTree, usePort } from '@/rowboat';
 import { FolderNodeView } from './FolderNodeView';
+import { FolderNotices } from './FolderNotices';
 import { ReorderDropZone } from './ReorderDropZone';
 import { SessionRowView } from './SessionRowView';
 import { TreeViewHeader } from './TreeViewHeader';
@@ -124,7 +125,7 @@ export function TreeView({
     [shared, showArchivedTemplates],
   );
 
-  const renderNode = (node: TreeNode): React.ReactNode => {
+  const renderNode = (node: TreeNode, underLost = false): React.ReactNode => {
     const { folder, children } = node;
     const isTemplate = isTemplateFolder(folder);
 
@@ -165,6 +166,7 @@ export function TreeView({
         folder={folder}
         level={node.level}
         hasChildren={hasChildren}
+        lostTop={node.lost && !underLost}
         isSelected={selectedFolderId === folder.id || selectedTemplateId === folder.id}
         onSelect={(access) => {
           onFolderSelect?.(folder.id);
@@ -189,7 +191,7 @@ export function TreeView({
                 isDragging={!!activeFolderId}
               />
             )}
-            {renderNode(childNode)}
+            {renderNode(childNode, node.lost || underLost)}
             <ReorderDropZone
               id={`reorder-after-${childNode.folder.id}`}
               afterItemId={childNode.folder.id}
@@ -246,6 +248,8 @@ export function TreeView({
             onUpgradeClick={onUpgradeClick}
           />
 
+          {ready && <FolderNotices />}
+
           {!ready ? (
             <output className="block p-8 text-center text-content-tertiary">Loading…</output>
           ) : folderTree.length === 0 && sharedTree.length === 0 ? (
@@ -279,7 +283,7 @@ export function TreeView({
                     <h2 className="px-2 py-1 text-xs font-medium uppercase text-content-tertiary">
                       Shared with me
                     </h2>
-                    {sharedTree.map(renderNode)}
+                    {sharedTree.map((node) => renderNode(node))}
                   </section>
                 )}
               </div>

@@ -21,6 +21,7 @@
  * `@jbroll/rowboat-react` selector, so subscription/re-render behavior matches production —
  * only the context plumbing is faked.
  */
+import { UnsentWorkError } from '@jbroll/rowboat-client';
 import { type FolderRole, useSelect as useRawSelect } from '@jbroll/rowboat-react';
 import {
   compareFolders,
@@ -163,20 +164,28 @@ interface TreeControl {
   sharedTops: Set<string>;
   /** The tree keeps the rows of its first read, as when its own read lags behind the graph. */
   frozen: boolean;
+  /** Rows that `useFolderTree` marks `lost`. */
+  lost: Set<string>;
 }
 
-let treeControl: TreeControl = { ready: true, sharedTops: new Set(), frozen: false };
+let treeControl: TreeControl = {
+  ready: true,
+  sharedTops: new Set(),
+  frozen: false,
+  lost: new Set(),
+};
 let frozenRows: Row[] | null = null;
 
 /** Replaces what the `useFolderTree` stand-in reports; call it before rendering, `{}` to reset. */
 export function setTreeControl(
-  control: Partial<{ ready: boolean; sharedTops: string[]; frozen: boolean }>,
+  control: Partial<{ ready: boolean; sharedTops: string[]; frozen: boolean; lost: string[] }>,
 ): void {
   frozenRows = null;
   treeControl = {
     ready: control.ready ?? true,
     sharedTops: new Set(control.sharedTops),
     frozen: control.frozen ?? false,
+    lost: new Set(control.lost),
   };
 }
 
@@ -187,7 +196,8 @@ interface MockFolderNode extends RawFolderRow {
 
 /**
  * Stands in for `useFolderTree('folder')`: every row of the active graph is the person's own
- * unless `setTreeControl` names it a shared top. A row whose parent is missing is in neither.
+ * unless `setTreeControl` names it a shared top. As in the SDK, a row whose parent is missing is a
+ * shared top, and `lost` rows are marked.
  */
 function useFolderTreeMock(_table: string) {
   const g = getActiveGraph();
@@ -201,11 +211,11 @@ function useFolderTreeMock(_table: string) {
     },
     (a, b) => JSON.stringify(a) === JSON.stringify(b),
   );
-  const { ready, sharedTops } = treeControl;
+  const { ready, sharedTops, lost } = treeControl;
   return useMemo(() => {
     const nodes = new Map<string, MockFolderNode>();
     for (const row of [...rows].sort(compareFolders))
-      nodes.set(row.id, { ...row, children: [], lost: false });
+      nodes.set(row.id, { ...row, children: [], lost: lost.has(row.id) });
     const mine: MockFolderNode[] = [];
     const shared: MockFolderNode[] = [];
     for (const node of nodes.values()) {
@@ -213,9 +223,42 @@ function useFolderTreeMock(_table: string) {
       if (sharedTops.has(node.id)) shared.push(node);
       else if (parent) parent.children.push(node);
       else if (node.parent_id === null) mine.push(node);
+      else shared.push(node);
     }
     return { mine, shared, ready, byId: (id: string) => nodes.get(id) };
-  }, [rows, ready, sharedTops]);
+  }, [rows, ready, sharedTops, lost]);
+}
+
+export type Unplaced = ReturnType<typeof import('@/rowboat').useUnplaced>;
+export type Quarantined = ReturnType<typeof import('@/rowboat').useQuarantined>;
+export type RefusedChanges = ReturnType<typeof import('@/rowboat').useRefusedTreeChanges>;
+export type DroppedChanges = ReturnType<typeof import('@/rowboat').useDroppedChanges>;
+
+/** What the notice hooks answer, with a spy for each action. Change a list, then re-render. */
+export interface NoticeControl {
+  unplaced: Unplaced;
+  quarantined: Quarantined;
+  refused: RefusedChanges;
+  dropped: DroppedChanges;
+  forget: ReturnType<typeof vi.fn>;
+}
+
+function emptyNotices(): NoticeControl {
+  return {
+    unplaced: { items: [], place: vi.fn(), discard: vi.fn() },
+    quarantined: { items: [], rehome: vi.fn(), discard: vi.fn(), retry: vi.fn() },
+    refused: { changes: [], clear: vi.fn() },
+    dropped: { changes: [], clear: vi.fn() },
+    forget: vi.fn(),
+  };
+}
+
+let notices = emptyNotices();
+
+/** Resets every notice list to empty, with fresh spies, and returns them for the test to fill. */
+export function resetNotices(): NoticeControl {
+  notices = emptyNotices();
+  return notices;
 }
 
 let folderRoles = new Map<string, FolderRole | undefined>();
@@ -271,6 +314,12 @@ export function rowboatMock(options: RowboatMockOptions = {}) {
     useAuthor: () => author,
     useFolderTree: useFolderTreeMock,
     useFolderRole: (_table: string, id: string) => folderRoles.get(id),
+    useUnplaced: (_table: string) => notices.unplaced,
+    useQuarantined: () => notices.quarantined,
+    useRefusedTreeChanges: () => notices.refused,
+    useDroppedChanges: () => notices.dropped,
+    useForgetRows: () => notices.forget,
+    UnsentWorkError,
     useSyncStatus: () => syncStatus,
     useSession: () => ({ isPending: false, data: author ? { user: { id: author } } : null }),
     signIn: { social: vi.fn() },

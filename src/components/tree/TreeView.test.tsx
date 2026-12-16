@@ -64,6 +64,29 @@ describe('TreeView', () => {
     expect(screen.getByText('No lists yet.')).toBeInTheDocument();
   });
 
+  describe('lost folders', () => {
+    const removeButtons = () => screen.queryAllByRole('button', { name: /from this device/i });
+
+    it('puts Remove from this device on the top of a lost tree only', () => {
+      show([row('top'), row('below', { parent_id: 'top' })], { lost: ['top', 'below'] });
+      expect(removeButtons().map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Remove top from this device',
+      ]);
+    });
+
+    it('puts it on a lost folder inside one that is not lost', () => {
+      show([row('top'), row('below', { parent_id: 'top' })], { lost: ['below'] });
+      expect(removeButtons().map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Remove below from this device',
+      ]);
+    });
+
+    it('shows the notices only once the tree is ready', () => {
+      show([], { ready: false });
+      expect(screen.queryByTestId('folder-notices')).not.toBeInTheDocument();
+    });
+  });
+
   describe('Export on a session', () => {
     const session = (name: string): SessionData => ({
       id: `s-${name}`,

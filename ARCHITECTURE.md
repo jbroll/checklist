@@ -95,6 +95,21 @@ drop target marked `refused` in its data, and the drag-end handler ignores it: a
 left out of collision detection, so the drop would land on the nearest allowed one. A lost folder is
 not draggable.
 
+Work the server refused, and folders the person lost, are reported by `FolderNotices` (above the tree)
+and `LostFolderNotice` (under the top of a lost tree). `FolderNotices` reads four lists and puts
+none in twice: refused moves and removes (`useRefusedTreeChanges`) and unsent edits this device gave
+up on (`useDroppedChanges`) share one "Changes that didn't go through" section with one Dismiss, which
+clears only what was shown; `useUnplaced` lists refused new folders under "Couldn't be placed", where
+"Choose a folder" is offered when `placeable` and only lists folders the person writes that are
+neither lost nor archived, plus the top level; `useQuarantined` lists the other refused rows under
+"Work that couldn't be saved", with one "Try again". Reason codes have one wording each in
+`src/lib/refusalText.ts`, and a code with none is shown as it is. Deleting passes the number of
+unsent items the person agreed to (`DeleteFlow`). When more would go, the SDK deletes nothing and
+throws `UnsentWorkError`, and the question is asked again with the new number behind a new button.
+A lost folder is read-only and shows "No longer shared with you" with its last change date.
+"Remove from this device" (`useForgetRows`) is on the top of a lost tree only, because it also removes
+the lost rows below it. Rows below it that are not lost stay.
+
 The list limit counts the lists in `mine` that are neither archived nor under an archived folder
 (`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so
 `subscriptionService` takes the count as an argument and the screens that show or check it wait for
