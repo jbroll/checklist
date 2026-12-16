@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, ItemState, SessionData, TemplateItem } from '@/schema/folder';
 import { parseFolderRow } from '@/schema/folderData';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { batchSelectItems, invertItemSelection, toggleSelectAllItems } from './sessionService';
 
@@ -40,29 +41,18 @@ const session = (itemStates: Record<string, ItemState> = {}): SessionData => ({
 });
 
 /** Build a complete template-folder row with three leaf items and one session. */
-const templateFolder = (s: SessionData): FolderRow => ({
-  id: 'template-1',
-  owner_group_id: 'group-1',
-  name: 'Test Template',
-  type: 'template-folder',
-  parent_id: null,
-  sharing_mode: 'private',
-  archived: false,
-  expanded: true,
-  created_by: 'user-1',
-  created_at: 0,
-  updated_at: 0,
-  items: [
-    item('item-1', 'Item 1', 'category1/item-1', 0),
-    item('item-2', 'Item 2', 'category1/item-2', 1),
-    item('item-3', 'Item 3', 'category2/item-3', 0),
-  ],
-  sessions: [s],
-  default_items: {},
-  show_zone_headings: false,
-  auto_categorize_enabled: false,
-  autocomplete_domain: 'none',
-});
+const templateFolder = (s: SessionData): FolderRow =>
+  makeFolderRow({
+    id: 'template-1',
+    name: 'Test Template',
+    expanded: true,
+    items: [
+      item('item-1', 'Item 1', 'category1/item-1', 0),
+      item('item-2', 'Item 2', 'category1/item-2', 1),
+      item('item-3', 'Item 3', 'category2/item-3', 0),
+    ],
+    sessions: [s],
+  });
 
 const seed = (itemStates: Record<string, ItemState> = {}): Graph =>
   makeGraph({ folder: [templateFolder(session(itemStates))] });

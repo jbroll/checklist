@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, TemplateItem } from '@/schema/folder';
 import { parseFolderRow } from '@/schema/folderData';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { PATH_SEPARATOR } from '../utils/pathUtils';
 import * as templateService from './templateService';
@@ -16,25 +17,11 @@ type Graph = ReturnType<typeof makeGraph>;
 
 /** Build a complete template-folder row (all required Folder columns present). */
 function templateFolder(id: string, items: TemplateItem[] = []): FolderRow {
-  return {
+  return makeFolderRow({
     id,
-    owner_group_id: 'group-1',
     name: 'Test Template',
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
     items,
-    sessions: [],
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
-  };
+  });
 }
 
 /** Build a template item. */

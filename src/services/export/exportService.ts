@@ -12,6 +12,7 @@ import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import type { FolderRow, schema } from '../../schema/folder';
 import { parseFolderRow } from '../../schema/folderData';
 import { getDateStampForFilename } from '../../utils/dateUtils';
+import { isArchivedInTree } from '../folderRows';
 import {
   exportSessionToCsv as exportSessionToCsvImpl,
   exportTemplateItemsToCsv as exportTemplateItemsToCsvImpl,
@@ -31,14 +32,14 @@ function isTemplateFolder(row: { type: string }): boolean {
 }
 
 /**
- * Find a non-archived template folder row by id. Returns null if the folder is absent, archived,
- * or not a template folder.
+ * Find a template folder row by id. Returns null if the folder is absent, archived, under an
+ * archived folder, or not a template folder.
  */
 function findTemplateRow(g: Graph, templateId: string): FolderRow | null {
   const node = g.folder(templateId);
   if (!node) return null;
   const row = node.$data;
-  if (!isTemplateFolder(row) || row.archived) return null;
+  if (!isTemplateFolder(row) || isArchivedInTree(g, templateId)) return null;
   return parseFolderRow(row);
 }
 

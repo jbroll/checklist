@@ -16,6 +16,7 @@ import {
   type SubscriptionTier,
 } from '../../shared/billing.js';
 import type { UserSettingsRow } from '../../shared/schema.js';
+import { isArchivedInTree } from './folderRows';
 
 type Graph = RelationalGraph<typeof schema>;
 
@@ -258,12 +259,12 @@ export function getSessionRetentionDays(g: Graph): number {
 
 /**
  * Count the total number of template folders (lists) the user has.
- * A list = a non-archived template folder in the graph.
+ * A list = a template folder that is neither archived nor under an archived folder.
  */
 export function countUserLists(g: Graph): number {
   return g.folder.all().filter((f) => {
     const row = f.$data;
-    return !row.archived && row.type === 'template-folder';
+    return row.type === 'template-folder' && !isArchivedInTree(g, row.id);
   }).length;
 }
 

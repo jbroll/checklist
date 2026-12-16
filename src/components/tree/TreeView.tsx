@@ -59,16 +59,8 @@ export function TreeView({
   const [showArchivedSessions, setShowArchivedSessions] = useState(false);
 
   const { author, mintGroup } = usePort();
-  const {
-    findById,
-    renameNode,
-    archiveNode,
-    unarchiveNode,
-    deleteNode,
-    moveNode,
-    archivedFolders,
-    emptyTrash,
-  } = useCheckListHierarchy({ createdBy: author ?? 'anon', mintGroup });
+  const { findById, renameNode, archiveNode, unarchiveNode, deleteNode, moveNode } =
+    useCheckListHierarchy({ createdBy: author ?? 'anon', mintGroup });
 
   // The hook's own `folders`/`allFolders` are TOP-LEVEL only and change-detected by shallow
   // (id, updated_at) comparison — a rename/move nested two levels deep wouldn't flip that
@@ -127,12 +119,6 @@ export function TreeView({
     () => buildFolderTree(allFolderRows, showArchivedTemplates),
     [allFolderRows, showArchivedTemplates],
   );
-
-  const hasArchivedTemplates = archivedFolders.length > 0;
-
-  const handleEmptyTrash = useCallback(() => {
-    void emptyTrash();
-  }, [emptyTrash]);
 
   const renderNode = (node: TreeNode): React.ReactNode => {
     const { folder, children } = node;
@@ -229,7 +215,6 @@ export function TreeView({
           showArchivedSessions={showArchivedSessions}
           hideArchivedTemplatesToggle={hideArchivedTemplatesToggle}
           hideArchivedSessionsToggle={hideArchivedSessionsToggle}
-          hasArchivedTemplates={hasArchivedTemplates}
           onHeaderClick={onHeaderClick || (() => {})}
           onAddFolder={onAddFolder || (() => {})}
           onAddTemplate={onAddTemplate || (() => {})}
@@ -237,7 +222,6 @@ export function TreeView({
           onImport={onImport || (() => {})}
           onToggleShowArchivedTemplates={() => setShowArchivedTemplates((v) => !v)}
           onToggleShowArchivedSessions={() => setShowArchivedSessions((v) => !v)}
-          onEmptyTrash={handleEmptyTrash}
           onSignOut={onSignOut}
           onSignIn={onSignIn}
           onDeleteAccount={onDeleteAccount}

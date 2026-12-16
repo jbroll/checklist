@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, TemplateItem } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { PATH_SEPARATOR } from '../../utils/pathUtils';
 import { importItemsFromText, parseTextMetadata } from './txtImporter';
@@ -19,26 +20,12 @@ function templateFolder(
   items: TemplateItem[] = [],
   extra: Partial<FolderRow> = {},
 ): FolderRow {
-  return {
+  return makeFolderRow({
     id,
-    owner_group_id: 'group-1',
     name,
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
     items,
-    sessions: [],
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
     ...extra,
-  };
+  });
 }
 
 function item(id: string, path: string, extra: Partial<TemplateItem> = {}): TemplateItem {

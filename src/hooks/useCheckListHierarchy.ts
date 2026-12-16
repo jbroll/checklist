@@ -9,15 +9,6 @@
  * via `mintGroup` so this file never talks to a server. Calling `addFolder` without a
  * `mintGroup` configured is a hard error (NO FALLBACKS — there is no silent local-only
  * group).
- *
- * NOTE (follow-up): this hook currently
- * exposes only the hierarchy surface (add/rename/archive/delete/move/dedupe/read) needed
- * by TreeView/AppContainer's tree operations. Items/sessions-dependent members
- * (`duplicateTemplate`, `getAllTemplateFolders`, `deleteAllUserData`, `emptyTrash`,
- * `ItemLimitExceededError`/`CircularReferenceError`) are NOT ported
- * here — that data isn't in the rowboat `Folder` table yet (items/sessions land in a later
- * slice). Callers of those members still reference the earlier hook's shape; see the report
- * for the exact call sites.
  */
 import { useCallback, useMemo } from 'react';
 import { useRowboat, useSelect } from '@/rowboat';
@@ -69,19 +60,7 @@ export interface UseCheckListHierarchyResult {
   generateUniqueName: (baseName: string, parentId: string | null) => string;
   findById: (id: string) => FolderRow | undefined;
   childrenOf: (parentId: string | null) => FolderRow[];
-  /** Billing is deferred in this slice — creation is never blocked. */
-  canCreate: () => boolean;
-  /**
-   * TODO(slice-2): trash/template/items/account-wipe surface. Items/sessions aren't in the
-   * rowboat `Folder` table yet, so these are explicit no-op stubs (empty array / resolved
-   * promise), not silent fallbacks over real data — callers must hide the UI that drives
-   * them (see TreeView's `hideArchivedTemplatesToggle`-style gating).
-   */
-  archivedFolders: FolderRow[];
-  emptyTrash: () => Promise<void>;
-  duplicateTemplate: (id: string) => FolderRow | undefined;
   getAllTemplateFolders: () => FolderRow[];
-  deleteAllUserData: () => Promise<void>;
 }
 
 export function useCheckListHierarchy(
@@ -155,18 +134,7 @@ export function useCheckListHierarchy(
   const findById = useCallback((id: string) => opFindById(g, id), [g]);
   const childrenOfCb = useCallback((parentId: string | null) => childrenOf(g, parentId), [g]);
 
-  const canCreate = useCallback(() => true, []);
-
-  // TODO(slice-2 follow-up): trash/duplicate/account-wipe still aren't ported (items and
-  // sessions live in the row itself now, so `duplicateTemplate`/`deleteAllUserData`/
-  // `emptyTrash` need a designed rowboat-native equivalent, not a stub) — see
-  // UseCheckListHierarchyResult. `getAllTemplateFolders` IS live: template rows carry their
-  // own items/sessions in this slice, so there's no missing data blocking it.
-  const emptyTrash = useCallback(async () => {}, []);
-  const duplicateTemplate = useCallback((_id: string) => undefined, []);
   const getAllTemplateFolders = useCallback(() => templateFolders, [templateFolders]);
-  const deleteAllUserData = useCallback(async () => {}, []);
-
   return {
     folders,
     allFolders,
@@ -180,12 +148,7 @@ export function useCheckListHierarchy(
     generateUniqueName,
     findById,
     childrenOf: childrenOfCb,
-    canCreate,
-    archivedFolders: [],
-    emptyTrash,
-    duplicateTemplate,
     getAllTemplateFolders,
-    deleteAllUserData,
   };
 }
 
@@ -233,22 +196,6 @@ export function isTemplateFolder(folder: { type: string }): boolean {
 
 export function isOrganizationalFolder(folder: FolderRow): boolean {
   return folder.type === 'folder';
-}
-
-/**
- * Local minimal replacements for the earlier hook's error classes (there's no
- * `@jbroll/rowboat-*` equivalent). Neither is thrown by this slice's hook today —
- * `moveNode`/`g.folder.move` already hard-errors (a plain `Error`) on a cycle, and there is
- * no item-limit/billing check in slice 1 (see `canCreate`, which is a permissive `() => true`
- * stub pending the billing port). Kept as real subclasses, not aliases, so out-of-scope call
- * sites that still do `instanceof ItemLimitExceededError` / read `.maxItems` type-check and
- * behave correctly once those checks are ported in a later slice.
- */
-export class CircularReferenceError extends Error {
-  constructor(message = 'Cannot move a folder into its own descendant') {
-    super(message);
-    this.name = 'CircularReferenceError';
-  }
 }
 
 export class ItemLimitExceededError extends Error {

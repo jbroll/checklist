@@ -77,7 +77,7 @@ deleted.
 ## Sync & persistence
 
 Rowboat is offline-first: all reads/writes hit the local store (IndexedDB in the browser) and sync
-in the background over `/api/sync` (push/pull). Conflict resolution is **per-column / per-json-path
+in the background with hosted rowboat (`VITE_ROWBOAT_SYNC_BASE`, push/pull). Conflict resolution is **per-column / per-json-path
 last-write-wins keyed on an HLC stamp**, so concurrent edits converge deterministically. A short
 epoch handshake reconciles a fresh client with the server generation. Cross-tab updates propagate
 via `BroadcastChannel`.
@@ -95,22 +95,18 @@ that sign out mid-way, such as account merge, resume from state saved in `localS
 
 ## Backend (`backend/src/`)
 
-A single self-hosted Express server on one better-sqlite3 database, serving sync over
-`/api/sync` via the rowboat packages.
-`backend/src/index.ts` wires the rowboat packages onto that db:
+An Express server on one better-sqlite3 database. It holds accounts, share invites and billing.
+Folder rows, scope groups and sync live in hosted rowboat, which the client syncs with directly.
+`backend/src/index.ts` wires:
 
-- `@jbroll/rowboat-auth` — RBAC scope groups (`createRbacAuth`, `createScopeGroup`,
-  `registerAuthTables`); `group_members` / `groups` / `group_inheritance` with `effectiveRole`
-  walking a group's ancestor chain.
-- `@jbroll/rowboat-auth-betterauth` — the BetterAuth identity provider + `registerIdentityTables`.
-- `@jbroll/rowboat-backend` — sync tables + `/api/sync` (`compileSchema` → `registerSyncTable` →
-  `mountSyncRoutes`).
-- `@jbroll/rowboat-sharing` — share invites/accept/grant (`registerShareTables`, `mountShareRoutes`).
-- `backend/src/billing/` — Stripe client, webhooks, and the `/api/billing/*` routes.
+- `@jbroll/rowboat-auth-betterauth`: the BetterAuth identity provider, the JWTs hosted rowboat
+  accepts, and the account delete and merge routes (`registerIdentityTables`, `mountAuthRoutes`).
+- `@jbroll/rowboat-sharing`: share invites, accept and grant (`registerShareTables`,
+  `mountShareRoutes`). Grants go to hosted rowboat through the remote group backend.
+- `backend/src/billing/`: Stripe client, webhooks, and the `/api/billing/*` routes.
 
-The folder's `owner_group_id` is a per-folder scope group, minted server-side via
-`POST /api/folders/group` (`createScopeGroup`) and linked as a child of the user's root group so
-`effectiveRole` grants the owner admin.
+A folder's `owner_group_id` is its own scope group, minted by hosted rowboat and linked under the
+parent folder's group, or under the user's root group for a top-level folder.
 
 Every mint at hosted rowboat's `POST <sync base>/groups` sends a `requestKey`, and rowboat answers
 a repeated key with the group its first mint made. `mintGroup(requestKey, parentGroupId?)` takes the
@@ -261,7 +257,7 @@ src/
     ├── brand.ts          # white-label branding
     └── rowboat.tsx          # rowboat provider + sync loop + anon-claim wiring
 backend/src/
-├── index.ts              # rowboat auth + identity + sync + sharing on one sqlite db
+├── index.ts              # identity + sharing on one sqlite db
 └── billing/              # Stripe client, webhooks, /api/billing routes
 ```
 

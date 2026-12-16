@@ -61,6 +61,12 @@ What these do that isn't visible in the signatures:
 
 `createSyncedRowboat` returns these hooks already bound to the account's store.
 
+## Already in place
+
+- `src/services/folderRows.ts` has `newFolderColumns()`, the default of every column a new folder's creator doesn't choose, and `isArchivedInTree(g, id)`, which asks whether a row or an ancestor is archived. `countUserLists`, `getAllTemplates` and the single-list exporter use the second.
+- `src/test/folderRow.ts` has `makeFolderRow`, which every test that needs a full folder row uses. A column change goes there and in `newFolderColumns`.
+- Archive still writes the whole subtree. It changes to the row alone in Task 2, together with the converter, because restoring a folder archived the old way would otherwise leave its children hidden.
+
 ## Decisions
 
 - **Archive** changes only the row. Everything under an archived folder is hidden because its ancestor is. Today archive writes the flag on the whole subtree. The converter clears `archived` on rows below an archived folder, so that restoring the top restores them.
@@ -93,7 +99,7 @@ What these do that isn't visible in the signatures:
 
 ### Task 2: Create, change and seed folders through the SDK
 
-**Files:** Delete `src/services/folderOps.ts` and its test. Create `src/services/folderRows.ts`. Modify `src/hooks/useCheckListHierarchy.ts`, `src/services/defaultData.ts`, `src/rowboat/provision.ts`, `src/services/import/{importService,jsonImporter,validators}.ts`, `src/hooks/` and components that pass `mintGroup` (`TreeView.tsx`, `useImportDialog.tsx`, `AppContainer.tsx`), `src/test/rowboat.ts`, `src/services/testHelpers.ts`.
+**Files:** Delete `src/services/folderOps.ts` and its test. Modify `src/services/folderRows.ts`, `src/hooks/useCheckListHierarchy.ts`, `src/services/defaultData.ts`, `src/rowboat/provision.ts`, `src/services/import/{importService,jsonImporter,validators}.ts`, `src/hooks/` and components that pass `mintGroup` (`TreeView.tsx`, `useImportDialog.tsx`, `AppContainer.tsx`), `src/test/rowboat.ts`, `src/services/testHelpers.ts`.
 
 **Model:** `opus` — the seed and the importer write rows with fixed ids.
 
@@ -101,7 +107,7 @@ What these do that isn't visible in the signatures:
 - Produces, in `folderRows.ts`:
 
 ```ts
-export const newFolderColumns: /* every app column of folder, at its default */;
+newFolderColumns() // exists; drop what folderOps.create supplies (archived) and sharing_mode
 // For the seed and the JSON importer, which choose the row id. Everything else uses folderOps.create.
 export async function createFolderWithId(g: Graph, row: { id: string; groupId: string; name: string; parentId: string | null; author: string } & Partial<AppColumns>): Promise<void>;
 export async function seedGroupId(accountId: string): Promise<string>; // a lowercase UUID made from SHA-256 of `checklist:seed:${accountId}`
@@ -123,7 +129,7 @@ export async function seedGroupId(accountId: string): Promise<string>; // a lowe
 
 - [ ] **Step 1: Write failing tests**: own folders are in the main tree; a shared folder is under "Shared with me", also when its parent isn't visible; siblings sort by `sort_key`; a template under an archived folder is missing from `getAllTemplateFolders`; the list limit counts only lists in the account's own tree; a drop between two siblings passes the right `before`.
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** with `useFolderTree`. Give every reader of the whole table one shared helper that asks whether a row or an ancestor is archived. `grep -rn "folder.all()" src` finds them.
+- [ ] **Step 3: Implement** with `useFolderTree`. Use `isArchivedInTree` in the readers that don't yet; `grep -rn "folder.all()" src` finds them. `DialogManager` finds the list for a session export through `getAllTemplateFolders`, so once that leaves out archived lists, hide Export on their sessions or it does nothing when clicked.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat: show folders shared with me`
 
@@ -145,9 +151,9 @@ export async function seedGroupId(accountId: string): Promise<string>; // a lowe
 
 **Model:** `sonnet`
 
-- [ ] **Step 1: Write failing tests**: a lost folder shows "No longer shared with you", the date of its last change and "Remove from this device", and is read-only; a refused move shows one plain message naming the folder, with a dismiss button that calls `clear`; "Couldn't be placed" lists each set-aside folder and "Choose a folder" calls `place`; discarding one warns that its unsent items will be deleted; rows added offline to a folder whose access was then lost are listed, from `useQuarantined`, with one "Try again" for the list and a Discard for each; "Remove from this device" with such rows below asks first, naming how many will be deleted; nothing shows when there is nothing to report.
+- [ ] **Step 1: Write failing tests**: a lost folder shows "No longer shared with you", the date of its last change and "Remove from this device", and is read-only; a refused move shows one plain message naming the folder, with a dismiss button that calls `clear`; "Couldn't be placed" lists each set-aside folder and "Choose a folder" calls `place` and is offered only when the item is `placeable`; discarding one warns that its unsent items will be deleted; rows added offline to a folder whose access was then lost are listed, from `useQuarantined`, with one "Try again" for the list and a Discard for each; "Remove from this device" with such rows below asks first, naming how many will be deleted; nothing shows when there is nothing to report.
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Message text by code: `parent_changed` "Someone else moved it first", `not_writer` "You can't change that folder", `not_empty` "It still has something in it", `parent_gone` "That folder was deleted", `tree_cycle` "It would end up inside itself", `other_owner` "It belongs to someone else". Any other code shows the code.
+- [ ] **Step 3: Implement.** Message text by code: `parent_changed` "Someone else moved it first", `not_writer` "You can't change that folder", `not_empty` "It still has something in it", `parent_gone` "That folder was deleted", `tree_cycle` "It would end up inside itself", `other_owner` "It belongs to someone else", and `id_taken`, `group_exists` and `group_invalid` "This folder can't be saved". Any other code shows the code.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat: show refused folder changes and lost folders`
 

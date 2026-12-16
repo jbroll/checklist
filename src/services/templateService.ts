@@ -18,6 +18,7 @@ import { parseFolderRow } from '@/schema/folderData';
 import { generateId } from '../lib/utils';
 import { createChildPath, getParentPath, PATH_SEPARATOR } from '../utils/pathUtils';
 import { itemsList } from './folderListHandles';
+import { isArchivedInTree } from './folderRows';
 
 type Graph = RelationalGraph<typeof schema>;
 
@@ -68,12 +69,12 @@ export function getTemplate(g: Graph, templateId: string): FolderRow | null {
   return isTemplateFolder(row) ? parseFolderRow(row) : null;
 }
 
-/** Get all non-archived template folders. */
+/** Get all template folders that are neither archived nor under an archived folder. */
 export function getAllTemplates(g: Graph): FolderRow[] {
   return g.folder
     .all()
     .map((f) => f.$data)
-    .filter((row) => isTemplateFolder(row) && !row.archived)
+    .filter((row) => isTemplateFolder(row) && !isArchivedInTree(g, row.id))
     .map(parseFolderRow);
 }
 

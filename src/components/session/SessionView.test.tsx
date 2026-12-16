@@ -12,6 +12,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NavState } from '@/lib/useNavigationHistory';
+import { makeFolderRow } from '@/test/folderRow';
 import { SessionView } from './SessionView';
 
 // `@/rowboat` mock: `useRowboat()` returns a stable stub graph object (so tests can assert
@@ -131,25 +132,14 @@ function createMockItem(id: string, name: string, type: 'item' | 'category' = 'i
 
 // Helper to create a mock template (rowboat FolderRow shape)
 function createMockTemplate(id: string, items: any[] = [], sessions: any[] = []) {
-  return {
+  return makeFolderRow({
     id,
-    owner_group_id: 'group-1',
     name: 'Test Template',
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
     items,
     sessions,
-    default_items: {},
     show_zone_headings: true,
-    auto_categorize_enabled: false,
     autocomplete_domain: 'grocery',
-  };
+  });
 }
 
 // Helper to create mock session (rowboat SessionData shape)

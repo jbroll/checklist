@@ -11,7 +11,6 @@ export type {
 // Hierarchy management
 export {
   arraysEqualById,
-  CircularReferenceError,
   ItemLimitExceededError,
   isOrganizationalFolder,
   isTemplateFolder,

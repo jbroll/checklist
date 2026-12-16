@@ -18,6 +18,7 @@
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import type { FolderRow, RawFolderRow, schema, TemplateItem } from '@/schema/folder';
 import { toOrderedMap } from './folderListHandles';
+import { newFolderColumns } from './folderRows';
 
 type Graph = RelationalGraph<typeof schema>;
 
@@ -57,23 +58,17 @@ export function buildQuickErrandsFolder(
   for (const item of items) default_items[item.id] = true;
 
   return {
+    ...newFolderColumns(),
     id,
     owner_group_id: ownerGroupId,
     name: 'Quick Errands',
     type: 'template-folder',
     parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
     created_by: createdBy,
     created_at: now,
     updated_at: now,
     items,
-    sessions: [],
     default_items,
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
   };
 }
 

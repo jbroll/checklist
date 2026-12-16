@@ -13,6 +13,7 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FolderRow } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { FolderNodeView } from './FolderNodeView';
 
 // Mock dnd-kit
@@ -38,20 +39,12 @@ vi.mock('@/lib/dialog-context', () => ({
 }));
 
 function makeFolder(overrides: Partial<FolderRow> = {}): FolderRow {
-  return {
+  return makeFolderRow({
     id: `folder-${Math.random().toString(36).slice(2)}`,
-    owner_group_id: 'group-1',
     name: 'Test Folder',
     type: 'folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
     ...overrides,
-  };
+  });
 }
 
 describe('FolderNodeView', () => {

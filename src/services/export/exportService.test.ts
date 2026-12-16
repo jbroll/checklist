@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, ItemState, SessionData, TemplateItem } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import {
   exportSessionToCsv,
@@ -63,25 +64,14 @@ function templateFolder(
   items: TemplateItem[] = [],
   sessions: SessionData[] = [],
 ): FolderRow {
-  return {
+  return makeFolderRow({
     id,
-    owner_group_id: 'group-1',
     name,
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
     created_at: JAN_1,
     updated_at: JAN_1,
     items,
     sessions,
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
-  };
+  });
 }
 
 function graphWith(...folders: FolderRow[]): Graph {

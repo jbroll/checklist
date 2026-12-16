@@ -10,6 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FolderRow } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import type { UserSettingsRow } from '../../shared/schema.js';
 import {
@@ -63,25 +64,13 @@ interface FolderInput {
 /** Build a complete template-folder row (all required Folder columns present). */
 function folderRow(input: FolderInput = {}): FolderRow {
   const id = input.id ?? 'folder-1';
-  return {
+  return makeFolderRow({
     id,
     owner_group_id: 'g1',
     name: `Template ${id}`,
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
-    items: [],
-    sessions: [],
-    default_items: {},
-    show_zone_headings: false,
     auto_categorize_enabled: input.autoCategorizeEnabled ?? false,
     autocomplete_domain: input.autocompleteDomain ?? 'none',
-  };
+  });
 }
 
 /** Graph seeded with a settings row. Omit for a brand-new user with no row. */

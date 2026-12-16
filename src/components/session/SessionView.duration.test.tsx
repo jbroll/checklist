@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ItemState } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { SessionView } from './SessionView';
 
 const { mockGraph } = vi.hoisted(() => ({
@@ -83,25 +84,14 @@ function renderSession(itemStates: Record<string, ItemState>, selectedCount: num
     createdAt: START,
     lastActivityAt: START,
   };
-  const template = {
+  const template = makeFolderRow({
     id: 'template-1',
-    owner_group_id: 'group-1',
     name: 'Test Template',
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
     items: [createMockItem('item-1', 'Milk'), createMockItem('item-2', 'Bread')],
     sessions: [session],
-    default_items: {},
     show_zone_headings: true,
-    auto_categorize_enabled: false,
     autocomplete_domain: 'grocery',
-  };
+  });
   render(
     <SessionView
       template={template as any}

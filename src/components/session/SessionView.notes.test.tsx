@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NavState } from '@/lib/useNavigationHistory';
+import { makeFolderRow } from '@/test/folderRow';
 import { SessionView } from './SessionView';
 
 const { mockGraph } = vi.hoisted(() => ({
@@ -101,25 +102,14 @@ function renderWithSelectedItems(editing = false) {
     createdAt: Date.now(),
     lastActivityAt: Date.now(),
   };
-  const template = {
+  const template = makeFolderRow({
     id: 'template-1',
-    owner_group_id: 'group-1',
     name: 'Test Template',
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
     items: [createMockItem('item-1', 'Milk', 'Organic only'), createMockItem('item-2', 'Bread')],
     sessions: [session],
-    default_items: {},
     show_zone_headings: true,
-    auto_categorize_enabled: false,
     autocomplete_domain: 'grocery',
-  };
+  });
   const navState: NavState = {
     view: 'session',
     templateId: 'template-1',

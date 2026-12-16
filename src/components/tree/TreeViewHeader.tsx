@@ -9,7 +9,6 @@ import {
   Mail,
   MoreVertical,
   Smartphone,
-  Trash2,
   Upload,
   User,
   Zap,
@@ -34,7 +33,6 @@ interface TreeViewHeaderProps {
   showArchivedSessions?: boolean;
   hideArchivedTemplatesToggle?: boolean;
   hideArchivedSessionsToggle?: boolean;
-  hasArchivedTemplates?: boolean;
   onHeaderClick: () => void;
   onAddFolder: () => void;
   onAddTemplate: () => void;
@@ -42,7 +40,6 @@ interface TreeViewHeaderProps {
   onImport: () => void;
   onToggleShowArchivedTemplates?: () => void;
   onToggleShowArchivedSessions?: () => void;
-  onEmptyTrash?: () => void;
   onSignOut?: () => void;
   onSignIn?: () => void;
   onDeleteAccount?: () => void;
@@ -72,7 +69,6 @@ export function TreeViewHeader({
   showArchivedSessions = false,
   hideArchivedTemplatesToggle = false,
   hideArchivedSessionsToggle = false,
-  hasArchivedTemplates = false,
   onHeaderClick,
   onAddFolder,
   onAddTemplate,
@@ -80,7 +76,6 @@ export function TreeViewHeader({
   onImport,
   onToggleShowArchivedTemplates,
   onToggleShowArchivedSessions,
-  onEmptyTrash,
   onSignOut,
   onSignIn,
   onDeleteAccount,
@@ -215,15 +210,6 @@ export function TreeViewHeader({
                     Show Archived Sessions
                   </DropdownMenuCheckboxItem>
                 )}
-                {!hideArchivedTemplatesToggle &&
-                  showArchivedTemplates &&
-                  hasArchivedTemplates &&
-                  onEmptyTrash && (
-                    <DropdownMenuItem onClick={onEmptyTrash} className="text-red-600">
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Empty Trash
-                    </DropdownMenuItem>
-                  )}
                 {(onSignOut || onSignIn || onPendingInvites || canInstallApp) && (
                   <>
                     <DropdownMenuSeparator />

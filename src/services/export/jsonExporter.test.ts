@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, ItemState, SessionData, TemplateItem } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { PATH_SEPARATOR } from '../../utils/pathUtils';
 import { exportAllFolders, exportTemplate, toJsonString } from './jsonExporter';
@@ -27,26 +28,15 @@ function templateFolder(
   sessions: SessionData[] = [],
   extra: Partial<FolderRow> = {},
 ): FolderRow {
-  return {
+  return makeFolderRow({
     id,
-    owner_group_id: 'group-1',
     name,
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
     created_at: NOV_1,
     updated_at: NOV_1,
     items,
     sessions,
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
     ...extra,
-  };
+  });
 }
 
 /** Build a template item. `path` defaults to `name`; categories default to expanded. */

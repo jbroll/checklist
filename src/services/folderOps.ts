@@ -11,6 +11,7 @@
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import type { FolderRow, RawFolderRow, schema } from '@/schema/folder';
 import { parseFolderRow } from '@/schema/folderData';
+import { newFolderColumns } from './folderRows';
 
 type Graph = RelationalGraph<typeof schema>;
 
@@ -30,23 +31,15 @@ export interface AddFolderInput {
  */
 export async function addFolder(g: Graph, input: AddFolderInput): Promise<FolderRow> {
   const row: FolderRow = {
+    ...newFolderColumns(),
     id: input.id,
     owner_group_id: input.ownerGroupId,
     name: input.name,
     type: input.type,
     parent_id: input.parentId,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
     created_by: input.createdBy,
     created_at: input.now,
     updated_at: input.now,
-    items: [],
-    sessions: [],
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
   };
   // g.folder.create resolving without throwing IS the success signal. Do NOT read the row
   // back here: on the real IndexedDB-backed graph the write propagates to the readable view

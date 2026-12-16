@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, SessionData } from '@/schema/folder';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import { exportAllFolders, toJsonString } from '../export/jsonExporter';
 import type { ExportedData } from '../export/types';
@@ -27,25 +28,11 @@ function session(extra: Partial<SessionData> = {}): SessionData {
 }
 
 function templateFolder(sessions: SessionData[]): FolderRow {
-  return {
+  return makeFolderRow({
     id: 't1',
-    owner_group_id: 'group-1',
     name: 'Groceries',
-    type: 'template-folder',
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
-    created_at: 0,
-    updated_at: 0,
-    items: [],
     sessions,
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
-  };
+  });
 }
 
 function importedSessionName(g: ReturnType<typeof makeGraph>): string | undefined {

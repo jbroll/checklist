@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseUserSettingsRow } from '@/schema/userSettingsData';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import type { FolderRow, SessionData, TemplateItem, UserSettingsRow } from '../../shared/schema.js';
 import { PATH_SEPARATOR } from '../utils/pathUtils';
@@ -64,26 +65,14 @@ function folder(
   type: 'folder' | 'template-folder',
   extra: Partial<FolderRow> = {},
 ): FolderRow {
-  return {
+  return makeFolderRow({
     id,
-    owner_group_id: 'group-1',
     name,
     type,
-    parent_id: null,
-    sharing_mode: 'private',
-    archived: false,
-    expanded: false,
-    created_by: 'user-1',
     created_at: NOV_1,
     updated_at: NOV_1,
-    items: [],
-    sessions: [],
-    default_items: {},
-    show_zone_headings: false,
-    auto_categorize_enabled: false,
-    autocomplete_domain: 'none',
     ...extra,
-  };
+  });
 }
 
 function settingsRow(id: string, extra: Partial<UserSettingsRow> = {}): UserSettingsRow {

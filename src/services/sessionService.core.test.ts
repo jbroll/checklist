@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderRow, ItemState, SessionData, TemplateItem } from '@/schema/folder';
 import { parseFolderRow } from '@/schema/folderData';
+import { makeFolderRow } from '@/test/folderRow';
 import { makeGraph } from '@/test/rowboat';
 import {
   clearSessionState,
@@ -60,25 +61,15 @@ const templateFolder = (
   items: TemplateItem[] = [],
   sessions: SessionData[] = [],
   defaultItems: Record<string, boolean> = {},
-): FolderRow => ({
-  id,
-  owner_group_id: 'group-1',
-  name,
-  type: 'template-folder',
-  parent_id: null,
-  sharing_mode: 'private',
-  archived: false,
-  expanded: true,
-  created_by: 'user-1',
-  created_at: 0,
-  updated_at: 0,
-  items,
-  sessions,
-  default_items: defaultItems,
-  show_zone_headings: false,
-  auto_categorize_enabled: false,
-  autocomplete_domain: 'none',
-});
+): FolderRow =>
+  makeFolderRow({
+    id,
+    name,
+    expanded: true,
+    items,
+    sessions,
+    default_items: defaultItems,
+  });
 
 const graphWith = (...folders: FolderRow[]): Graph => makeGraph({ folder: folders });
 
