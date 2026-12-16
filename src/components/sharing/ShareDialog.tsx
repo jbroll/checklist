@@ -120,18 +120,21 @@ export function ShareDialog({ open, onOpenChange, folder }: ShareDialogProps) {
   // The server makes a new folder's group with its first push. Until then it answers the owner's
   // collaborator list with 403 forbidden, which a failed request never does for someone with access.
   const isOwner = useFolderRole('folder', folder.id)?.isOwner === true;
-  const saving =
-    open &&
-    isOwner &&
-    accessBelow === null &&
-    error instanceof SharingError &&
-    error.status === 403 &&
-    error.code === 'forbidden';
+  const unknownGroup =
+    isOwner && error instanceof SharingError && error.status === 403 && error.code === 'forbidden';
+  // A failed fetch has no status; offline, nothing loaded says anything about who has access.
+  const unreachable = error !== null && (error instanceof TypeError || !navigator.onLine);
+  const found =
+    !open || accessBelow !== null ? null : unknownGroup ? 'saving' : unreachable ? 'offline' : null;
+  // reload() clears the error first, so the notice stays until the reload settles.
+  const held = useRef<typeof found>(null);
+  const notice = found ?? (open && loading ? held.current : null);
+  held.current = notice;
   const { lastGoodAt } = useSyncStatus();
-  const savingRef = useRef(saving);
-  savingRef.current = saving;
+  const noticeRef = useRef(notice);
+  noticeRef.current = notice;
   useEffect(() => {
-    if (savingRef.current && lastGoodAt !== null) void reload();
+    if (noticeRef.current !== null && lastGoodAt !== null) void reload();
   }, [lastGoodAt, reload]);
 
   const g = useRowboat();
@@ -196,7 +199,7 @@ export function ShareDialog({ open, onOpenChange, folder }: ShareDialogProps) {
 
   useEffect(() => logSharingError('share dialog', error), [error]);
 
-  const formError = error && !saving ? shareErrorMessage(error) : null;
+  const formError = error && notice === null ? shareErrorMessage(error) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -208,10 +211,11 @@ export function ShareDialog({ open, onOpenChange, folder }: ShareDialogProps) {
           </DialogTitle>
         </DialogHeader>
 
-        {saving ? (
+        {notice !== null ? (
           <p className="flex-1 py-4 text-sm text-content-secondary">
-            Saving this folder. You can share it once it is saved.
-            {!navigator.onLine && ' This device is offline, so it saves when it is back online.'}
+            {notice === 'saving'
+              ? `Saving this folder. You can share it once it is saved.${navigator.onLine ? '' : ' This device is offline, so it saves when it is back online.'}`
+              : 'This device is offline. Sharing needs a connection, and will load again when it is back.'}
           </p>
         ) : (
           <div className="flex-1 overflow-y-auto py-4 space-y-6">

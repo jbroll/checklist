@@ -45,6 +45,7 @@ export function useTreeDragDrop({ findById, isOwn, moveNode }: Args) {
 
       const draggedFolderId = active.data.current.folderId as string;
       const overData = over.data.current;
+      if (overData?.refused) return;
       const draggedFolder = findById(draggedFolderId);
       if (!draggedFolder) return;
 

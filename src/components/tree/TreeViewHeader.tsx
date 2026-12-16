@@ -97,15 +97,14 @@ export function TreeViewHeader({
 }: TreeViewHeaderProps) {
   const { canDropOn } = useContext(DragRulesContext);
   // Droppable setup for root-level drops (always called for hooks rules)
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
+  const { setNodeRef: setDropRef, isOver: over } = useDroppable({
     id: 'drop-__ROOT_DROP_ZONE__',
-    data: { path: '__ROOT_DROP_ZONE__' },
-    disabled: !canDropOn(null),
+    data: { path: '__ROOT_DROP_ZONE__', refused: !canDropOn(null) },
   });
 
   // Only use drag-and-drop functionality when enabled
   const effectiveSetDropRef = isDragging !== undefined ? setDropRef : undefined;
-  const effectiveIsOver = isDragging !== undefined ? isOver : false;
+  const effectiveIsOver = isDragging !== undefined ? over && canDropOn(null) : false;
 
   return (
     <header

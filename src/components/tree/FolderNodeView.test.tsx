@@ -291,7 +291,9 @@ describe('FolderNodeView', () => {
       setFolderRoles({ [folder.id]: roleOf('reader') });
       render(<FolderNodeView {...defaultProps} folder={folder} />);
       expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
-      expect(dnd.droppable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+      expect(dnd.droppable).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ refused: true }) }),
+      );
     });
 
     it('has no menu for a reader', () => {
@@ -328,11 +330,25 @@ describe('FolderNodeView', () => {
     it('lets a writer drag a folder out of a parent it writes', () => {
       setFolderRoles({ [defaultProps.folder.id]: roleOf('writer') });
       render(
-        <FolderAccessContext.Provider value={{ write: true, share: false, owner: false }}>
+        <FolderAccessContext.Provider
+          value={{ write: true, share: false, owner: false, known: true }}
+        >
           <FolderNodeView {...defaultProps} />
         </FolderAccessContext.Provider>,
       );
       expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: false }));
+    });
+
+    it('does not let a lost folder be dragged out of a writable parent', () => {
+      setFolderRoles({ [defaultProps.folder.id]: roleOf('writer', false, true) });
+      render(
+        <FolderAccessContext.Provider
+          value={{ write: true, share: false, owner: false, known: true }}
+        >
+          <FolderNodeView {...defaultProps} />
+        </FolderAccessContext.Provider>,
+      );
+      expect(dnd.draggable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
     });
 
     it('lets only the owner drag a top-level folder', () => {
@@ -351,7 +367,12 @@ describe('FolderNodeView', () => {
           <FolderNodeView {...defaultProps} folder={makeFolder({ type: 'folder' })} />
         </DragRulesContext.Provider>,
       );
-      expect(dnd.droppable).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+      expect(dnd.droppable).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          disabled: false,
+          data: expect.objectContaining({ refused: true }),
+        }),
+      );
     });
 
     it('opens a reader folder without writing the shared row', async () => {
@@ -375,7 +396,59 @@ describe('FolderNodeView', () => {
       setFolderRoles({ [defaultProps.folder.id]: roleOf('reader') });
       render(<FolderNodeView {...defaultProps} onSelect={onSelect} />);
       await user.click(screen.getByText('Test Folder'));
-      expect(onSelect).toHaveBeenCalledWith({ write: false, share: false, owner: false });
+      expect(onSelect).toHaveBeenCalledWith({
+        write: false,
+        share: false,
+        owner: false,
+        known: true,
+      });
+    });
+  });
+
+  describe('permanent delete', () => {
+    const roleOf = (role: 'reader' | 'writer' | 'admin', isOwner = false) => ({
+      role,
+      isOwner,
+      lost: false,
+    });
+    const parent = (write: boolean) => ({ write, share: false, owner: false, known: true });
+
+    async function open(
+      role: ReturnType<typeof roleOf> | undefined,
+      parentAccess: ReturnType<typeof parent> | null,
+      onDelete = vi.fn(),
+    ) {
+      const folder = makeFolder({ archived: true });
+      setFolderRoles({ [folder.id]: role });
+      const tree = <FolderNodeView {...defaultProps} folder={folder} onDelete={onDelete} />;
+      const user = userEvent.setup();
+      render(
+        parentAccess ? (
+          <FolderAccessContext.Provider value={parentAccess}>{tree}</FolderAccessContext.Provider>
+        ) : (
+          tree
+        ),
+      );
+      await user.click(screen.getByRole('button', { name: /more options/i }));
+      return { user, onDelete, items: screen.queryAllByRole('menuitem').map((i) => i.textContent) };
+    }
+
+    it.each([
+      ['a writer on a shared top-level folder', roleOf('writer'), null, false],
+      ['an admin on a shared top-level folder', roleOf('admin'), null, false],
+      ['a writer on a folder inside it', roleOf('writer'), parent(true), true],
+      [
+        'an item shared directly under a parent that is read-only',
+        roleOf('writer'),
+        parent(false),
+        false,
+      ],
+      ['an unknown role', undefined, null, false],
+      ['the owner', roleOf('admin', true), null, true],
+    ])('%s', async (_name, role, parentAccess, offered) => {
+      const { items } = await open(role, parentAccess);
+      expect(items.includes('Delete')).toBe(offered);
+      expect(items).toContain('Restore');
     });
   });
 });

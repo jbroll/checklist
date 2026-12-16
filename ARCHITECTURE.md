@@ -70,11 +70,16 @@ nothing.
 
 What the person may do in a folder comes from `useFolderRole` through `folderAccess`
 (`src/lib/folderAccess.ts`), read with `useFolderAccess(id)`. A reader may not create, rename, move,
-archive, delete or edit items and sessions. A writer may do all of those. An admin or the owner may
-also share. While the role is unknown every action stays available, because a refused change is
+archive, delete or edit items and sessions. A writer may do all of those except permanent delete of
+a folder (see below). An admin or the owner may also share. While the role is unknown every action stays available, because a refused change is
 kept. A lost folder is read-only. An unsent item that can't be saved where it is (`role: null`,
 not owner) keeps its actions but has no Share. The server checks every write, so this only decides
 what the screen offers.
+
+Permanent delete of an archived folder removes what is in it first, and the server then refuses the
+folder itself unless the person writes its parent or owns the tree at the top level. So it is offered
+only then (`canRemoveFolder`), and only with a known role: archiving stays with any writer. A role
+is known for the person's own folders at once, also offline and signed out.
 
 A reader opens a folder on this device only, since the `expanded` flag lives on the shared row. A
 reader who opens a list with no session sees its items in `ReadOnlyListView`: no session is created.
@@ -85,7 +90,10 @@ A drag is offered only where the server accepts the move. Moving needs writer on
 leaves and the one it enters, the top level is the owner's, and a move into another account's tree
 is refused. `treeKeys` and `canDropOn` (`treeNodes.ts`) put every own folder in one tree and each
 shown shared top in its own, because two shared tops may belong to two accounts. A shared folder
-dropped on one of the person's own is refused for that reason.
+dropped on one of the person's own is refused for that reason. A refused target stays an enabled
+drop target marked `refused` in its data, and the drag-end handler ignores it: a disabled target is
+left out of collision detection, so the drop would land on the nearest allowed one. A lost folder is
+not draggable.
 
 The list limit counts the lists in `mine` that are neither archived nor under an archived folder
 (`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so
@@ -227,7 +235,9 @@ that nobody has access. A folder just created has no group on the server until i
 while `useFolderRole` says the person owns it and the collaborator list answers 403 `forbidden`
 (which a failed request never does for someone with access), the dialog says "Saving this folder"
 (and that the device is offline, when it is) and reloads after each good sync round. Any other
-failure shows its error, with whatever loaded.
+failure shows its error, with whatever loaded. A failed fetch (a `TypeError`, or any error while the
+browser is offline) shows that the device is offline instead of an empty list, and both notices stay
+until the reload after the next good round settles.
 
 Session retention cleanup (`useSessionCleanup`, mounted in `AppContainer`) starts once the tree is
 `ready` and archives expired sessions only on lists in `mine`; a list shared with the person is not

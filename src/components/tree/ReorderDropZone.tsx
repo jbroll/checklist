@@ -29,7 +29,8 @@ export function ReorderDropZone({
 }: ReorderDropZoneProps) {
   const parentAccess = useParentAccess();
   const { canDropOn } = useContext(DragRulesContext);
-  const { isOver, setNodeRef } = useDroppable({
+  const refused = (parentAccess !== null && !parentAccess.write) || !canDropOn(parentId ?? null);
+  const { isOver: over, setNodeRef } = useDroppable({
     id,
     data: {
       type: 'reorder-zone',
@@ -37,9 +38,11 @@ export function ReorderDropZone({
       afterItemId,
       parentId,
       parentPath,
+      refused,
     },
-    disabled: (parentAccess !== null && !parentAccess.write) || !canDropOn(parentId ?? null),
   });
+
+  const isOver = over && !refused;
 
   // Only show during drag operations
   if (!isDragging) {

@@ -426,6 +426,38 @@ describe('ShareDialog on a folder not yet saved', () => {
     expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument();
   });
 
+  it('says it is offline for a network failure, and recovers on the next good round', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCollaborators.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { rerender } = render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByText(/offline/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No collaborators yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Something went wrong/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/colleague@example.com/i)).not.toBeInTheDocument();
+
+    mockGetCollaborators.mockResolvedValue([]);
+    setSyncStatus({ lastGoodAt: 1000 });
+    rerender(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    expect(await screen.findByPlaceholderText(/colleague@example.com/i)).toBeInTheDocument();
+    expect(screen.queryByText(/offline/i)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('keeps the saving notice while the reload is in flight', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    notYetAdmin();
+    const { rerender } = render(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    await screen.findByText(/Saving this folder/);
+
+    mockGetCollaborators.mockReturnValue(new Promise(() => {}));
+    setSyncStatus({ lastGoodAt: 1000 });
+    rerender(<ShareDialog open onOpenChange={() => {}} folder={folder} />);
+    await waitFor(() => expect(mockGetCollaborators).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/Saving this folder/)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/colleague@example.com/i)).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
   it('does not say saving to someone who is not the owner', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     setFolderRoles({ 'folder-1': { role: 'admin', isOwner: false, lost: false } });

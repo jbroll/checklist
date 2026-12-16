@@ -12,7 +12,7 @@ import {
 import { isTemplateFolder } from '@/hooks';
 import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { useDialog } from '@/lib/dialog-context';
-import type { FolderAccess } from '@/lib/folderAccess';
+import { canRemoveFolder, type FolderAccess } from '@/lib/folderAccess';
 import type { FolderRow } from '@/schema/folder';
 import { IndentedRow } from './IndentedRow';
 import { DragRulesContext, FolderAccessContext, useParentAccess } from './treeAccess';
@@ -74,7 +74,10 @@ export const FolderNodeView = memo(function FolderNodeView({
   const [openHere, setOpenHere] = useState(folder.expanded);
   const expanded = access.write ? folder.expanded : openHere;
   const toggleExpand = access.write ? onToggleExpand : () => setOpenHere((open) => !open);
-  const canMove = parentAccess === null ? access.owner : parentAccess.write;
+  const canMove = access.write && (parentAccess === null ? access.owner : parentAccess.write);
+  const canRemove = canRemoveFolder(access, parentAccess);
+  // An archived folder's Delete removes it for good, contents first.
+  const showDelete = !folder.archived || canRemove;
 
   const [isEditing, setIsEditing] = useState(false);
   const [editedName, setEditedName] = useState(name);
@@ -101,11 +104,14 @@ export const FolderNodeView = memo(function FolderNodeView({
     disabled: !canMove,
   });
 
+  // A refused target stays enabled, so a drop over it does nothing and not land on the nearest other folder.
+  const refused = !access.write || !canDropOn(folderId);
+
   // Droppable setup - ONLY organizational folders can accept drops
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `drop-${folderId}`,
-    data: { isFolder: isOrganizational, folderId },
-    disabled: !isOrganizational || !access.write || !canDropOn(folderId),
+    data: { isFolder: isOrganizational, folderId, refused },
+    disabled: !isOrganizational,
   });
 
   const handleStartEdit = () => {
@@ -163,7 +169,7 @@ export const FolderNodeView = memo(function FolderNodeView({
       }
       return;
     }
-    if (onDelete) {
+    if (onDelete && canRemove) {
       const confirmed = await showConfirm({
         title: 'Permanent Delete',
         message: name,
@@ -185,7 +191,7 @@ export const FolderNodeView = memo(function FolderNodeView({
       <div
         ref={setDropRef}
         className={`transition-all ${isDragging ? 'opacity-50' : ''} ${
-          isOver && isOrganizational
+          isOver && isOrganizational && !refused
             ? 'bg-green-100 dark:bg-green-900/30 border-2 border-green-500 border-dashed rounded'
             : ''
         }`}
@@ -291,10 +297,12 @@ export const FolderNodeView = memo(function FolderNodeView({
                       <DropdownMenuSeparator />
                     </>
                   )}
-                  <DropdownMenuItem onClick={handleDelete} className="text-red-600">
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
-                  </DropdownMenuItem>
+                  {showDelete && (
+                    <DropdownMenuItem onClick={handleDelete} className="text-red-600">
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Delete
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

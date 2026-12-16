@@ -6,16 +6,19 @@ export interface FolderAccess {
   share: boolean;
   /** May change the top level, which only the owner of a tree does. */
   owner: boolean;
+  /** False while the role is not known and the other fields are only a default. */
+  known: boolean;
 }
 
-const READER: FolderAccess = { write: false, share: false, owner: false };
-const WRITER: FolderAccess = { write: true, share: false, owner: false };
-const ADMIN: FolderAccess = { write: true, share: true, owner: false };
-const OWNER: FolderAccess = { write: true, share: true, owner: true };
+const READER: FolderAccess = { write: false, share: false, owner: false, known: true };
+const WRITER: FolderAccess = { write: true, share: false, owner: false, known: true };
+const ADMIN: FolderAccess = { write: true, share: true, owner: false, known: true };
+const OWNER: FolderAccess = { write: true, share: true, owner: true, known: true };
+const UNKNOWN: FolderAccess = { ...OWNER, known: false };
 
 /** A refused change is kept, so an unknown role leaves every action available. */
 export function folderAccess(role: FolderRole | undefined): FolderAccess {
-  if (role === undefined) return OWNER;
+  if (role === undefined) return UNKNOWN;
   if (role.lost) return READER;
   if (role.isOwner) return OWNER;
   if (role.role === 'admin') return ADMIN;
@@ -24,3 +27,13 @@ export function folderAccess(role: FolderRole | undefined): FolderAccess {
 }
 
 export const OPEN_ACCESS = OWNER;
+
+/**
+ * Removing a folder removes what is in it first, and the server then refuses the folder unless the
+ * person writes its parent (at the top level, owns the tree). So it needs a role that is known:
+ * a refusal would leave the contents gone.
+ */
+export function canRemoveFolder(access: FolderAccess, parent: FolderAccess | null): boolean {
+  if (!access.known || !access.write) return false;
+  return parent === null ? access.owner : parent.known && parent.write;
+}

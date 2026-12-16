@@ -110,3 +110,13 @@ describe('useTreeDragDrop', () => {
     );
   });
 });
+
+describe('a drop on a refused target', () => {
+  it.each([
+    ['a folder', { isFolder: true, folderId: 'other', refused: true }],
+    ['the root', { ...ROOT, refused: true }],
+    ['a reorder zone', { type: 'reorder-zone', parentId: 'top', refused: true }],
+  ])('moves nothing over %s', (_name, target) => {
+    expect(drop('nested', target)).not.toHaveBeenCalled();
+  });
+});
