@@ -17,11 +17,12 @@ interface DeleteFlowProps {
 }
 
 /**
- * Cancel comes before the button that deletes, so that the second click of a double click lands on
- * Cancel, both on the first question and on the one asked again behind a new button. Deleting takes the number of unsent items the person agreed to. When more would go, nothing is
- * deleted and the question is asked again with the new number, behind a new button, so that a
- * double click on the first cannot answer the second.
+ * Deleting takes the number of unsent items the person agreed to. When more would go, nothing is
+ * deleted and the question is asked again. Each question's delete button waits a second before it
+ * works, so a double click on the one before cannot answer it, wherever the button lands.
  */
+const ARM_AFTER_MS = 1000;
+
 export function DeleteFlow({
   label,
   name,
@@ -31,13 +32,21 @@ export function DeleteFlow({
   run,
   onDone,
 }: DeleteFlowProps) {
-  const [asking, setAsking] = useState<number | null>(null);
+  const [asking, setAsking] = useState<{ count: number; id: number } | null>(null);
+  const [armed, setArmed] = useState<number | null>(null);
+  const asked = useRef(0);
   const { run: act, busy, error } = useAsyncAction();
   const cancel = useRef<HTMLButtonElement>(null);
 
+  const ask = (count: number) => setAsking({ count, id: ++asked.current });
+
+  const askId = asking?.id;
   useEffect(() => {
-    if (asking !== null) cancel.current?.focus();
-  }, [asking]);
+    if (askId === undefined) return;
+    cancel.current?.focus();
+    const timer = setTimeout(() => setArmed(askId), ARM_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [askId]);
 
   const attempt = async (agreed: number) => {
     let deleted = false;
@@ -47,7 +56,7 @@ export function DeleteFlow({
         deleted = true;
       } catch (e) {
         if (!(e instanceof UnsentWorkError)) throw e;
-        setAsking(e.count);
+        ask(e.count);
       }
     });
     if (deleted) onDone?.();
@@ -61,25 +70,26 @@ export function DeleteFlow({
           size="sm"
           aria-label={name}
           disabled={busy}
-          onClick={() => (firstCount === null ? attempt(0) : setAsking(firstCount))}
+          onClick={() => (firstCount === null ? attempt(0) : ask(firstCount))}
         >
           {label}
         </Button>
       ) : (
         <div>
-          <output className="block">{question(asking)}</output>
-          <div className="flex gap-2">
+          <output className="block">{question(asking.count)}</output>
+          <div className="flex flex-wrap gap-2">
             <Button ref={cancel} variant="secondary" size="sm" onClick={() => setAsking(null)}>
               Cancel
             </Button>
             <Button
-              key={asking}
+              key={asking.id}
               variant="danger"
               size="sm"
-              disabled={busy}
-              onClick={() => attempt(asking)}
+              className="h-auto min-h-10 whitespace-normal break-words text-left"
+              disabled={busy || armed !== asking.id}
+              onClick={() => attempt(asking.count)}
             >
-              {confirmName(asking)}
+              {confirmName(asking.count)}
             </Button>
           </div>
         </div>

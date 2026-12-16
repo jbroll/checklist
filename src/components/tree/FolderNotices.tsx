@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { refusalText } from '@/lib/refusalText';
@@ -35,13 +35,24 @@ const Failure = ({ message }: { message: string | null }) =>
     </p>
   );
 
-const deleteQuestion = (name: string, holds: string | null, neverSaved: boolean, n: number) =>
+type Fate = 'never' | 'stored' | 'unsure';
+
+const FATE_TEXT: Record<Fate, string> = {
+  never: 'It was never saved, so it cannot be brought back.',
+  stored:
+    'The server already has it, so deleting it here does not delete it there. It comes back here when you can read it.',
+  unsure:
+    "This device can't tell whether the server has it. If it does, it stays there and comes back here when you can read it.",
+};
+
+const fateOf = (e: { stored?: true; reason: string }): Fate =>
+  e.stored ? 'stored' : NEVER_SAVED.has(e.reason) ? 'never' : 'unsure';
+
+const deleteQuestion = (name: string, holds: string | null, fate: Fate, n: number) =>
   [
     `Delete ${name}?`,
-    holds && `It holds ${holds}, which go with it.`,
-    neverSaved
-      ? 'It was never saved, so it cannot be brought back.'
-      : "This device can't tell whether it was saved. If it was, it comes back at the next sync.",
+    holds && `It holds ${holds}, and all of it goes too.`,
+    FATE_TEXT[fate],
     n > 0 && `${itemsWithUnsentWork(n)} go with it.`,
   ]
     .filter(Boolean)
@@ -76,9 +87,18 @@ export function FolderNotices() {
   const retry = useAsyncAction();
   const [resent, setResent] = useState<{ count: number; keys: Set<string> } | null>(null);
 
+  const keys = useMemo(
+    () => [
+      ...refused.changes.map((c) => `r:${entryKey(c)}`),
+      ...dropped.changes.map((c) => `d:${entryKey(c)}`),
+      ...unplaced.items.map((e) => `u:${entryKey(e)}`),
+      ...quarantined.items.map((e) => `q:${entryKey(e)}`),
+    ],
+    [refused.changes, dropped.changes, unplaced.items, quarantined.items],
+  );
   useEffect(() => {
-    if (resent && quarantined.items.some((e) => !resent.keys.has(entryKey(e)))) setResent(null);
-  }, [resent, quarantined.items]);
+    if (resent && keys.some((k) => !resent.keys.has(k))) setResent(null);
+  }, [resent, keys]);
 
   const rowOf = (table: string, id: string) => {
     const node = table === 'folder' ? byId(id) : undefined;
@@ -159,9 +179,7 @@ export function FolderNotices() {
                       label="Delete"
                       name={`Delete ${name}`}
                       firstCount={item.content}
-                      question={(n) =>
-                        deleteQuestion(name, holds, !item.stored && NEVER_SAVED.has(item.reason), n)
-                      }
+                      question={(n) => deleteQuestion(name, holds, fateOf(item), n)}
                       confirmName={(n) => deleteName(name, n)}
                       run={(agreed) => unplaced.discard(item.id, agreed)}
                       onDone={focusNotices}
@@ -192,14 +210,7 @@ export function FolderNotices() {
                     name={isNew ? `Delete ${name}` : `Discard change to ${name}`}
                     firstCount={item.content}
                     question={(n) =>
-                      isNew
-                        ? deleteQuestion(
-                            name,
-                            holds,
-                            !item.stored && NEVER_SAVED.has(item.reason),
-                            n,
-                          )
-                        : discardQuestion(name)
+                      isNew ? deleteQuestion(name, holds, fateOf(item), n) : discardQuestion(name)
                     }
                     confirmName={(n) => (isNew ? deleteName(name, n) : `Discard change to ${name}`)}
                     run={(agreed) => quarantined.discard(item.table, item.id, agreed)}
@@ -214,9 +225,9 @@ export function FolderNotices() {
             size="sm"
             disabled={retry.busy}
             onClick={async () => {
-              const keys = new Set(quarantined.items.map(entryKey));
+              const sent = new Set(keys);
               const ok = await retry.run(async () =>
-                setResent({ count: await quarantined.retry(), keys }),
+                setResent({ count: await quarantined.retry(), keys: sent }),
               );
               if (ok) focusNotices();
             }}
@@ -228,8 +239,19 @@ export function FolderNotices() {
       )}
 
       {resent && (
-        <p className="p-3 text-sm">
+        <p className="flex items-center gap-2 p-3 text-sm">
           {resent.count} {resent.count === 1 ? 'item' : 'items'} sent again.
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="Dismiss the result of Try again"
+            onClick={() => {
+              setResent(null);
+              focusNotices();
+            }}
+          >
+            Dismiss
+          </Button>
         </p>
       )}
     </div>

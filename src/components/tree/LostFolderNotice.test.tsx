@@ -1,7 +1,7 @@
 import { UnsentWorkError } from '@jbroll/rowboat-client';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFolderRow } from '@/test/folderRow';
 import { type NoticeControl, resetNotices } from '@/test/rowboat';
 import { LostFolderNotice } from './LostFolderNotice';
@@ -12,11 +12,16 @@ vi.mock('@/rowboat', async () => {
 });
 
 const folder = makeFolderRow({ id: 'f1', name: 'Garden', updated_at: Date.UTC(2026, 10, 3, 12) });
+const armed = () => act(() => vi.advanceTimersByTimeAsync(1000));
+
 let n: NoticeControl;
 
 describe('LostFolderNotice', () => {
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(() => {
     n = resetNotices();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
   it('says it is no longer shared and when it last changed', () => {
@@ -44,6 +49,7 @@ describe('LostFolderNotice', () => {
       /2 folders or lists with work that was never saved/,
     );
     expect(n.forget).toHaveBeenCalledTimes(1);
+    await armed();
     await userEvent.click(
       screen.getByRole('button', { name: /remove garden and delete unsent work/i }),
     );
@@ -73,9 +79,11 @@ describe('LostFolderNotice', () => {
       .mockResolvedValue(undefined);
     render(<LostFolderNotice folder={folder} />);
     await userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
+    await armed();
     await userEvent.click(
       await screen.findByRole('button', { name: /remove garden and delete unsent work/i }),
     );
+    await armed();
     await userEvent.click(
       await screen.findByRole('button', { name: /remove garden and delete unsent work/i }),
     );

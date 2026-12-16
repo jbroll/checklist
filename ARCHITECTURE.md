@@ -103,15 +103,18 @@ clears only what was shown; `useUnplaced` lists refused new folders under "Could
 "Choose a folder" is offered when `placeable` and only lists folders the person writes that are
 neither lost nor archived nor set aside itself (nor below a set-aside folder), plus the top level;
 `useQuarantined` lists the other refused rows under "Work that couldn't be saved", with one "Try again"
-whose count of rows sent is shown after the list empties, until a new refusal arrives. Reason codes
+whose count of rows sent is shown after the list empties, until a new entry appears in any of the
+four lists or the person dismisses it. Reason codes
 have one wording each in `src/lib/refusalText.ts`, and a code with none is shown as it is. Deleting
 passes the number of unsent items the person agreed to (`DeleteFlow`). CheckList keeps a list's items
 and sessions as columns of its folder row, so the SDK's count is 0 here and the question names the
 list's own items and sessions. Discarding a refused change drops every unsent edit to that row, which
 then returns to its saved version. A new folder is said to be unrecoverable only for the refusals
 that show the server does not hold it. When more would go, the SDK deletes nothing and throws
-`UnsentWorkError`, and the question is asked again with the new number. Cancel comes before the
-button that deletes, so the second click of a double click lands on Cancel.
+`UnsentWorkError`, and the question is asked again with the new number. Each question's delete
+button is disabled for a second, so a double click on the one before cannot answer it wherever the
+button lands. A list's count of items leaves out archived items and category headings, since an item
+is deleted by archiving it; its sessions are all counted.
 A lost folder is read-only and shows "No longer shared with you" with its last change date.
 "Remove from this device" (`useForgetRows`) is on the top of a lost tree only, because it also removes
 the lost rows below it, and it counts the folder and list rows with unsent work. Rows below it that are
