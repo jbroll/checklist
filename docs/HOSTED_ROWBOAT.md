@@ -84,8 +84,8 @@ Two investigations (2026-07-17) established the surface:
 - **CheckList requires** from rowboat: relational client + sync engine, BetterAuth identity with
   `user.id` = account = root scope group, `/api/sync` with **scope-group RBAC**, sharing
   (`/api/shares/*`: invites, collaborators, reader/writer/admin roles), per-folder scope groups
-  (the client names each folder's group, and the push that creates the folder makes it), account-merge, and anon-claim. Billing is
-  CheckList's own (not rowboat).
+  (the client names each folder's group, and the push that creates the folder makes it),
+  account-merge, and anon-claim. Billing is CheckList's own (not rowboat).
 - **Hosted `rowboat-server` provides**: per-database sync proxy, BetterAuth `/api/auth/*`, account-
   merge, management API (create subscriber/database, **push schema + live-migrate**), console, backup,
   metering, quota enforcement.

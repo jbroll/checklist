@@ -2,6 +2,7 @@
  * Drives the folder tree through its real controls: creating, opening, menus, deleting and
  * dragging. Rows are found by their exact name, so names must be unique (uniqueFolderName).
  */
+import { gunzipSync } from 'node:zlib';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 const ROW = 'div.group[style*="padding-left"]';
@@ -60,8 +61,8 @@ export async function createListIn(page: Page, parent: string | null, name: stri
 
 const isDirectChild = (page: Page, child: string, parent: string): Promise<boolean> =>
   page.evaluate(
-    ([childName, parentName]) => {
-      const rows = [...document.querySelectorAll<HTMLElement>('div.group[style*="padding-left"]')];
+    ([rowSelector, childName, parentName]) => {
+      const rows = [...document.querySelectorAll<HTMLElement>(rowSelector)];
       const named = (n: string) =>
         rows.find((r) => r.querySelector('span.truncate')?.textContent === n);
       const level = (r: HTMLElement) => Number.parseInt(r.style.paddingLeft, 10) / 20;
@@ -70,7 +71,7 @@ const isDirectChild = (page: Page, child: string, parent: string): Promise<boole
       const wrapper = p?.parentElement?.parentElement;
       return !!c && !!p && !!wrapper && wrapper.contains(c) && level(c) === level(p) + 1;
     },
-    [child, parent],
+    [ROW, child, parent],
   );
 
 /** Opens `parent` as often as it takes and waits until `child` is shown directly under it. */
@@ -83,10 +84,14 @@ export async function expectNested(page: Page, parent: string, child: string): P
 }
 
 export const topLevelNames = (page: Page): Promise<string[]> =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('div.group[style*="padding-left"]')]
-      .filter((r) => r.style.paddingLeft === '0px' && !r.closest('section[aria-label="Shared with me"]'))
-      .map((r) => r.querySelector('span.truncate')?.textContent ?? ''),
+  page.evaluate(
+    (rowSelector) =>
+      [...document.querySelectorAll<HTMLElement>(rowSelector)]
+        .filter(
+          (r) => r.style.paddingLeft === '0px' && !r.closest('section[aria-label="Shared with me"]'),
+        )
+        .map((r) => r.querySelector('span.truncate')?.textContent ?? ''),
+    ROW,
   );
 
 export async function openRowMenu(page: Page, name: string): Promise<void> {
@@ -128,17 +133,25 @@ export async function deleteForGood(page: Page, name: string): Promise<void> {
   await showArchivedLists(page, false);
 }
 
+const pushBody = (raw: Buffer | null, encoding: string | undefined): string =>
+  raw ? (encoding === 'gzip' ? gunzipSync(raw) : raw).toString('utf8') : '';
+
 /**
- * Resolves once a sync request made after now has been answered. The delete just made is already
- * saved on the device, so the request carries it.
+ * Resolves once a successful sync push carries a row removal. Register it before the delete is
+ * confirmed: a round with nothing to send posts nothing, so a wait started afterwards can miss
+ * the push that carried it.
  */
-export async function nextSyncDone(page: Page): Promise<void> {
-  const request = await page.waitForRequest(
-    (req) => req.method() === 'POST' && req.url().endsWith('/api/sync/sync'),
-    { timeout: 30_000 },
+export function waitForRemovePush(page: Page, timeout = 60_000): Promise<unknown> {
+  return page.waitForResponse(
+    (res) => {
+      const req = res.request();
+      if (req.method() !== 'POST' || !req.url().endsWith('/api/sync/sync') || !res.ok()) return false;
+      return pushBody(req.postDataBuffer(), req.headers()['content-encoding']).includes(
+        '"__op":"remove"',
+      );
+    },
+    { timeout },
   );
-  const response = await request.response();
-  expect(response?.ok()).toBe(true);
 }
 
 /** Opens a list, adds one item and returns to the tree. */
@@ -182,7 +195,21 @@ export async function dragRowTo(
   const target = await centre(destination());
   await page.mouse.move(start.x + target.x - now.x, start.y + target.y - now.y, { steps: 12 });
   await page.mouse.up();
+  await afterDrop(page);
 }
+
+/**
+ * The drag library swallows clicks for 50 ms after a drop, and a row that was not moved slides back
+ * to its place. No person clicks fast enough to meet either.
+ */
+const afterDrop = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    const ending = document
+      .getAnimations()
+      .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Number.POSITIVE_INFINITY));
+    await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
+  });
 
 /** The same drag for a row that can't be dragged: no strips appear, so the pointer goes straight to the target. */
 export async function dragFixedRowTo(
@@ -196,6 +223,7 @@ export async function dragFixedRowTo(
   await page.mouse.down();
   await page.mouse.move(target.x, target.y, { steps: 16 });
   await page.mouse.up();
+  await afterDrop(page);
 }
 
 export const headerDropZone = (page: Page): Locator => page.locator('header').first();

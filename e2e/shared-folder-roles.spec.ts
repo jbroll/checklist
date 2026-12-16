@@ -1,26 +1,30 @@
 /**
  * What each role in a shared folder can and cannot do, with two real accounts: a reader's screen,
- * a writer's archive without a permanent delete, a drag of a shared folder, and a list a writer
- * added offline to a folder its owner then deleted.
+ * a writer's archive without a permanent delete, drags of a shared folder and of a list out of one,
+ * and a list a writer added offline to a folder its owner then deleted.
  */
 import { expect, test } from '@playwright/test';
 import { acceptInvite, newPerson, type Person, shareFolder } from './helpers/accounts';
 import { uniqueFolderName } from './helpers/folder-name';
+import { waitForFolderPush } from './helpers/invite-helper';
+import { signInWithEmail } from './helpers/rowboat-auth';
 import {
   addItem,
   createFolderIn,
   createListIn,
   deleteForGood,
   dragFixedRowTo,
+  dragRowTo,
   expectNested,
   folderRow,
-  nextSyncDone,
   notices,
   openRowMenu,
+  renameRow,
   clickRow,
   sharedSection,
   showArchivedLists,
   topLevelNames,
+  waitForRemovePush,
 } from './helpers/tree';
 
 test.describe.configure({ mode: 'serial' });
@@ -131,7 +135,34 @@ test('dragging a shared folder onto one of my own changes nothing for either acc
   expect(await topLevelNames(ann.page)).toContain(shared);
 });
 
-test('a list added offline to a folder that is then deleted can be placed at the top level', async () => {
+test('dragging a list out of a shared folder onto one of my own is refused, and an own list still moves', async () => {
+  const shared = uniqueFolderName('Drop Shared');
+  const inner = uniqueFolderName('Inner List');
+  const own = uniqueFolderName('Drop Own');
+  const mover = uniqueFolderName('Own List');
+  const renamed = uniqueFolderName('Inner Renamed');
+  await createFolderIn(ann.page, null, shared);
+  await createListIn(ann.page, shared, inner);
+  await acceptInvite(bo.page, await shareFolder(ann.page, shared, bo.email, 'writer'));
+  await expectNested(bo.page, shared, inner);
+  await createFolderIn(bo.page, null, own);
+  await createListIn(bo.page, null, mover);
+
+  await dragRowTo(bo.page, mover, () => folderRow(bo.page, own));
+  await expectNested(bo.page, own, mover);
+
+  await dragRowTo(bo.page, inner, () => folderRow(bo.page, own));
+
+  // Bo's rename reaching Ann shows that his side has synced since the drag.
+  await renameRow(bo.page, inner, renamed);
+  await expectNested(ann.page, shared, renamed);
+  await expectNested(bo.page, shared, renamed);
+  await expectNested(bo.page, own, mover);
+  await expect(notices(bo.page)).toHaveText('');
+  await expect(notices(ann.page)).toHaveText('');
+});
+
+test('a list added offline to a folder that is then deleted can be placed at the top level', async ({ browser }) => {
   const folder = uniqueFolderName('Doomed Folder');
   const warm = uniqueFolderName('Warm Up');
   const list = uniqueFolderName('Offline List');
@@ -148,19 +179,36 @@ test('a list added offline to a folder that is then deleted can be placed at the
   await expectNested(bo.page, folder, list);
   await addItem(bo.page, list, item);
 
+  const removed = waitForRemovePush(ann.page);
   await deleteForGood(ann.page, folder);
-  await nextSyncDone(ann.page);
+  await removed;
 
   await bo.ctx.setOffline(false);
   const unplaced = bo.page.getByRole('region', { name: "Couldn't be placed" });
   await expect(unplaced).toContainText(list, { timeout: 60_000 });
   await expect(unplaced).toContainText('That folder was deleted');
   await bo.page.getByRole('button', { name: `Choose a folder for ${list}` }).click();
+  const placed = waitForFolderPush(bo.page, list);
   await bo.page.getByRole('button', { name: `Move ${list} here` }).click();
+  await placed;
 
   await expect(unplaced).toHaveCount(0);
   await expect.poll(() => topLevelNames(bo.page)).toContain(list);
   await expect(folderRow(bo.page, folder)).toHaveCount(0, { timeout: 30_000 });
   await clickRow(bo.page, list);
   await expect(bo.page.getByText(item).first()).toBeVisible();
+
+  const device2 = await browser.newContext();
+  try {
+    const page2 = await device2.newPage();
+    await signInWithEmail(page2, { email: bo.email, password: bo.password });
+    await expect.poll(() => topLevelNames(page2), { timeout: 60_000 }).toContain(list);
+    await expect(folderRow(page2, folder)).toHaveCount(0);
+    await clickRow(page2, list);
+    await expect(page2.getByText(item).first()).toBeVisible({ timeout: 30_000 });
+    await page2.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(notices(page2)).toHaveText('');
+  } finally {
+    await device2.close();
+  }
 });

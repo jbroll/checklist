@@ -16,13 +16,13 @@ interface DeleteFlowProps {
   onDone?: () => void;
 }
 
+const ARM_AFTER_MS = 1000;
+
 /**
  * Deleting takes the number of unsent items the person agreed to. When more would go, nothing is
  * deleted and the question is asked again. Each question's delete button waits a second before it
  * works, so a double click on the one before cannot answer it, wherever the button lands.
  */
-const ARM_AFTER_MS = 1000;
-
 export function DeleteFlow({
   label,
   name,

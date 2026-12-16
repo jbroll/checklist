@@ -262,12 +262,13 @@ Revoke. A grant on a deleted folder is listed as "Deleted folder", and a grant o
 root group has no Remove. `accessBelow` is null while it loads, for someone who is not an admin,
 and after a failure. Only a failure makes the dialog say it couldn't load it, and the other two
 show nothing, so the dialog never says that nobody has access. A folder just created has no group
-on the server until its first push, so while `useFolderRole` says the person owns it and the collaborator list answers 403 `forbidden`
-(which a failed request never does for someone with access), the dialog says "Saving this folder"
-(and that the device is offline, when it is) and reloads after each good sync round. Any other
-failure shows its error, with whatever loaded. A failed fetch (a `TypeError`, or any error while the
-browser is offline) shows that the device is offline instead of an empty list, and both notices stay
-until the reload after the next good round settles.
+on the server until its first push. When `useFolderRole` says the person owns it and the
+collaborator list answers 403 `forbidden` (which a failed request never does for someone with
+access), the dialog says "Saving this folder" (and that the device is offline, when it is) and
+reloads after each good sync round. Any other failure shows its error, with whatever loaded. A
+failed fetch (a `TypeError`, or any error when the browser is offline) shows that the device is
+offline instead of an empty list, and both notices stay until the reload after the next good round
+settles.
 
 Errors are shown by `SharingError.code`:
 `root_group` (the folder is still in the account's private root group), `forbidden` (not an admin of

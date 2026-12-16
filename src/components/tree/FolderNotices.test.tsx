@@ -316,6 +316,18 @@ describe('FolderNotices', () => {
       expect(n.unplaced.discard).toHaveBeenCalledWith('Trip', 2);
     });
 
+    it('says a single unsent item is in the folder and goes with it', async () => {
+      n.unplaced.items = [unplacedItem('Trip', { content: 1 })];
+      show();
+      expect(screen.getByRole('region', { name: "Couldn't be placed" })).toHaveTextContent(
+        /1 item with work that was never saved is in it\./,
+      );
+      await userEvent.click(screen.getByRole('button', { name: /^delete trip$/i }));
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /1 item with work that was never saved goes with it\./,
+      );
+    });
+
     it('can be cancelled without deleting', async () => {
       n.unplaced.items = [unplacedItem('Trip')];
       show();

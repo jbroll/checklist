@@ -9,6 +9,7 @@ export interface Person {
   ctx: BrowserContext;
   page: Page;
   email: string;
+  password: string;
 }
 
 export async function newPerson(browser: Browser, label: string): Promise<Person> {
@@ -17,7 +18,7 @@ export async function newPerson(browser: Browser, label: string): Promise<Person
   page.on('pageerror', (e) => console.log(`[pageerror ${label}]`, e.message));
   const email = uniqueAuthedEmail(label);
   await signUpAndSignIn(page, { email, password: PASSWORD, name: label });
-  return { ctx, page, email };
+  return { ctx, page, email, password: PASSWORD };
 }
 
 /** Shares `folder` with `email` and returns the path of the invite link. */

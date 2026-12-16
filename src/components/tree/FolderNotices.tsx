@@ -53,7 +53,7 @@ const deleteQuestion = (name: string, holds: string | null, fate: Fate, n: numbe
     `Delete ${name}?`,
     holds && `It holds ${holds}, and all of it goes too.`,
     FATE_TEXT[fate],
-    n > 0 && `${itemsWithUnsentWork(n)} go with it.`,
+    n > 0 && `${itemsWithUnsentWork(n)} ${n === 1 ? 'goes' : 'go'} with it.`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -164,7 +164,8 @@ export function FolderNotices() {
                   <p>
                     {name} could not be saved: {refusalText(item.reason, item.table)}.
                     {holds && ` It holds ${holds}.`}
-                    {item.content > 0 && ` ${itemsWithUnsentWork(item.content)} are in it.`}
+                    {item.content > 0 &&
+                      ` ${itemsWithUnsentWork(item.content)} ${item.content === 1 ? 'is' : 'are'} in it.`}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     {item.placeable && (

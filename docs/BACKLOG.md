@@ -88,8 +88,6 @@ is required first — is nutrition in scope for CheckList?**
 - **`DeleteFlow`:** Cancel stays active while a delete runs, focus is lost after Cancel and after
   "Remove from this device", the confirm button overflows for one very long unbroken word, and its
   tests use `shouldAdvanceTime`, which could be timing-sensitive on a loaded host.
-- **"1 item with work that was never saved go with it"** (`FolderNotices.tsx`) has the wrong verb for
-  a count of one. The count is always 0 today, because CheckList keeps a list's items in its row.
 - **`TreeTop` is declared twice** (`treeNodes.ts`, `folderRows.ts`).
 - **`listsIn` parses every row's items and sessions several times per change,** although `countLists`
   needs only `type` and `archived`.

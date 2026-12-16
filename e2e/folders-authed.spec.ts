@@ -26,7 +26,9 @@ import {
   expectNested,
   folderRow,
   reorderZone,
+  showArchivedLists,
   topLevelNames,
+  waitForRemovePush,
 } from './helpers/tree';
 
 test('authed user creates a folder and it persists across reload', async ({ page }) => {
@@ -126,12 +128,16 @@ test('folders created, moved and deleted offline show on a second device after r
     await createFolderIn(page, null, fresh);
     await dragRowTo(page, kept, () => folderRow(page, fresh));
     await expect(folderRow(page, kept)).toHaveCount(0);
+    const removed = waitForRemovePush(page);
     await deleteForGood(page, doomed);
     await page.context().setOffline(false);
+    await removed;
 
-    await expect(folderRow(page2, doomed)).toHaveCount(0, { timeout: 60_000 });
-    await expect(folderRow(page2, fresh)).toBeVisible();
+    await expect(folderRow(page2, fresh)).toBeVisible({ timeout: 60_000 });
     await expectNested(page2, fresh, kept);
+    // Archived folders are hidden by default, so the archive alone would empty the row.
+    await showArchivedLists(page2, true);
+    await expect(folderRow(page2, doomed)).toHaveCount(0, { timeout: 60_000 });
   } finally {
     await device2.close();
   }
