@@ -1,4 +1,4 @@
-import { itemsWithUnsentWork, unsentItems } from '@/lib/unsentText';
+import { listsWithUnsentWork } from '@/lib/unsentText';
 import { useForgetRows } from '@/rowboat';
 import type { FolderRow } from '@/schema/folder';
 import { DeleteFlow } from './DeleteFlow';
@@ -15,9 +15,9 @@ export function LostFolderNotice({ folder }: { folder: FolderRow }) {
         name={`Remove ${folder.name} from this device`}
         firstCount={null}
         question={(n) =>
-          `Remove ${folder.name} from this device? ${itemsWithUnsentWork(n)} will be deleted too.`
+          `Remove ${folder.name} from this device? It also deletes ${listsWithUnsentWork(n)}.`
         }
-        confirmName={(n) => `Delete ${unsentItems(n)} and remove ${folder.name}`}
+        confirmName={() => `Remove ${folder.name} and delete unsent work`}
         run={(agreed) => forget('folder', folder.id, { discardUnsent: agreed })}
       />
     </div>

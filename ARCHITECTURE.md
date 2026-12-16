@@ -101,14 +101,21 @@ none in twice: refused moves and removes (`useRefusedTreeChanges`) and unsent ed
 up on (`useDroppedChanges`) share one "Changes that didn't go through" section with one Dismiss, which
 clears only what was shown; `useUnplaced` lists refused new folders under "Couldn't be placed", where
 "Choose a folder" is offered when `placeable` and only lists folders the person writes that are
-neither lost nor archived, plus the top level; `useQuarantined` lists the other refused rows under
-"Work that couldn't be saved", with one "Try again". Reason codes have one wording each in
-`src/lib/refusalText.ts`, and a code with none is shown as it is. Deleting passes the number of
-unsent items the person agreed to (`DeleteFlow`). When more would go, the SDK deletes nothing and
-throws `UnsentWorkError`, and the question is asked again with the new number behind a new button.
+neither lost nor archived nor set aside itself (nor below a set-aside folder), plus the top level;
+`useQuarantined` lists the other refused rows under "Work that couldn't be saved", with one "Try again"
+whose count of rows sent is shown after the list empties, until a new refusal arrives. Reason codes
+have one wording each in `src/lib/refusalText.ts`, and a code with none is shown as it is. Deleting
+passes the number of unsent items the person agreed to (`DeleteFlow`). CheckList keeps a list's items
+and sessions as columns of its folder row, so the SDK's count is 0 here and the question names the
+list's own items and sessions. Discarding a refused change drops every unsent edit to that row, which
+then returns to its saved version. A new folder is said to be unrecoverable only for the refusals
+that show the server does not hold it. When more would go, the SDK deletes nothing and throws
+`UnsentWorkError`, and the question is asked again with the new number. Cancel comes before the
+button that deletes, so the second click of a double click lands on Cancel.
 A lost folder is read-only and shows "No longer shared with you" with its last change date.
 "Remove from this device" (`useForgetRows`) is on the top of a lost tree only, because it also removes
-the lost rows below it. Rows below it that are not lost stay.
+the lost rows below it, and it counts the folder and list rows with unsent work. Rows below it that are
+not lost stay.
 
 The list limit counts the lists in `mine` that are neither archived nor under an archived folder
 (`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so

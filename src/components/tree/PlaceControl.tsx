@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { isTemplateFolder } from '@/hooks';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useFolderAccess } from '@/hooks/useFolderAccess';
-import { useFolderTree } from '@/rowboat';
+import { useFolderRole, useFolderTree } from '@/rowboat';
 import { toTreeNodes } from './treeNodes';
 import type { TreeNode } from './treeTypes';
 
@@ -11,7 +11,10 @@ const TOP_LEVEL = '';
 
 function DestinationOption({ node }: { node: TreeNode }) {
   const access = useFolderAccess(node.folder.id);
-  if (isTemplateFolder(node.folder) || node.lost || !access.known || !access.write) return null;
+  const role = useFolderRole('folder', node.folder.id);
+  const unsent = role !== undefined && role.role === null && !role.isOwner;
+  if (isTemplateFolder(node.folder) || node.lost || unsent || !access.known || !access.write)
+    return null;
   return <option value={node.folder.id}>{'  '.repeat(node.level) + node.folder.name}</option>;
 }
 
@@ -19,25 +22,33 @@ const flatten = (nodes: TreeNode[]): TreeNode[] =>
   nodes.flatMap((node) => [node, ...flatten(node.children)]);
 
 interface PlaceControlProps {
-  /** The set-aside folder, which can't go into itself or anything below it. */
-  id: string;
+  /** Every set-aside folder: the server takes nothing into these or below them. */
+  setAside: string[];
   name: string;
   place: (parentId: string | null) => Promise<void>;
   onDone: () => void;
 }
 
 /** A choice of where to put a set-aside folder: a folder the person writes, or the top level. */
-export function PlaceControl({ id, name, place, onDone }: PlaceControlProps) {
+export function PlaceControl({ setAside, name, place, onDone }: PlaceControlProps) {
   const [open, setOpen] = useState(false);
   const [parent, setParent] = useState(TOP_LEVEL);
   const { run, busy, error } = useAsyncAction();
   const { mine, shared, byId } = useFolderTree('folder');
 
+  const placeOrExplain = (to: string) =>
+    place(to === TOP_LEVEL ? null : to).catch((e: unknown) => {
+      console.error(e);
+      throw new Error(
+        `${name} couldn't be moved there. Choose another folder, or try again later.`,
+      );
+    });
+
   const destinations = useMemo(() => {
-    const self = byId(id);
-    const below = new Set(flatten(toTreeNodes(self ? [self] : [], true)).map((n) => n.folder.id));
+    const tops = setAside.flatMap((id) => byId(id) ?? []);
+    const below = new Set(flatten(toTreeNodes(tops, true)).map((n) => n.folder.id));
     return flatten(toTreeNodes([...mine, ...shared], false)).filter((n) => !below.has(n.folder.id));
-  }, [mine, shared, byId, id]);
+  }, [mine, shared, byId, setAside]);
 
   if (!open)
     return (
@@ -69,7 +80,7 @@ export function PlaceControl({ id, name, place, onDone }: PlaceControlProps) {
         aria-label={`Move ${name} here`}
         disabled={busy}
         onClick={async () => {
-          if (await run(() => place(parent === TOP_LEVEL ? null : parent))) onDone();
+          if (await run(() => placeOrExplain(parent))) onDone();
         }}
       >
         Move here

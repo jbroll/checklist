@@ -1,8 +1,8 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { refusalText } from '@/lib/refusalText';
-import { itemsWithUnsentWork, unsentItems } from '@/lib/unsentText';
+import { itemsWithUnsentWork, listHolds, unsentItems } from '@/lib/unsentText';
 import {
   useDroppedChanges,
   useFolderTree,
@@ -10,10 +10,14 @@ import {
   useRefusedTreeChanges,
   useUnplaced,
 } from '@/rowboat';
+import { parseFolderRow } from '@/schema/folderData';
 import { DeleteFlow } from './DeleteFlow';
 import { PlaceControl } from './PlaceControl';
 
 const GONE = "a folder that isn't available any more";
+
+/** The server holds none of a new folder refused for these, so a discard cannot be undone. */
+const NEVER_SAVED = new Set(['not_writer', 'parent_gone', 'id_taken']);
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -31,22 +35,34 @@ const Failure = ({ message }: { message: string | null }) =>
     </p>
   );
 
-const deleteQuestion = (name: string, n: number) =>
-  `Delete ${name}? It was never saved, so it cannot be brought back.${
-    n > 0 ? ` ${itemsWithUnsentWork(n)} go with it.` : ''
-  }`;
+const deleteQuestion = (name: string, holds: string | null, neverSaved: boolean, n: number) =>
+  [
+    `Delete ${name}?`,
+    holds && `It holds ${holds}, which go with it.`,
+    neverSaved
+      ? 'It was never saved, so it cannot be brought back.'
+      : "This device can't tell whether it was saved. If it was, it comes back at the next sync.",
+    n > 0 && `${itemsWithUnsentWork(n)} go with it.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 const deleteName = (name: string, n: number) =>
   n > 0 ? `Delete ${name} and ${unsentItems(n)}` : `Delete ${name}`;
 
-function droppedText(name: string, columns: string[], reason: string): string {
+const discardQuestion = (name: string) =>
+  `Discard changes to ${name}? All of your unsaved changes to ${name} go, and it goes back to its last saved version.`;
+
+function droppedText(name: string, columns: string[], reason: string, table: string): string {
   const what = columns.includes('__created')
     ? `The new item ${name}`
     : columns.includes('__deleted')
       ? `Deleting ${name}`
       : `Your change to ${name}`;
-  return `${what} was given up on: ${refusalText(reason)}. It may have been saved anyway.`;
+  return `${what} was given up on: ${refusalText(reason, table)}. It may have been saved anyway.`;
 }
+
+const entryKey = (e: { table: string; id: string; at: number }) => `${e.table}:${e.id}:${e.at}`;
 
 /** What was refused, given up on or set aside, each with what the person can do about it. */
 export function FolderNotices() {
@@ -58,12 +74,28 @@ export function FolderNotices() {
   const region = useRef<HTMLDivElement>(null);
   const dismiss = useAsyncAction();
   const retry = useAsyncAction();
-  const [resent, setResent] = useState<number | null>(null);
+  const [resent, setResent] = useState<{ count: number; keys: Set<string> } | null>(null);
 
+  useEffect(() => {
+    if (resent && quarantined.items.some((e) => !resent.keys.has(entryKey(e)))) setResent(null);
+  }, [resent, quarantined.items]);
+
+  const rowOf = (table: string, id: string) => {
+    const node = table === 'folder' ? byId(id) : undefined;
+    if (!node) return undefined;
+    const { children: _children, lost: _lost, ...raw } = node;
+    return parseFolderRow(raw);
+  };
   const nameOf = (table: string, id: string) =>
-    table === 'folder' ? (byId(id)?.name ?? GONE) : 'your settings';
+    table === 'folder' ? (rowOf(table, id)?.name ?? GONE) : 'your settings';
+  const holdsOf = (table: string, id: string) => {
+    const row = rowOf(table, id);
+    return row ? listHolds(row) : null;
+  };
   const focusNotices = () => region.current?.focus();
   const changes = refused.changes.length + dropped.changes.length;
+  const newlyAside = quarantined.items.filter((e) => e.pendingCreate !== undefined);
+  const setAside = [...unplaced.items, ...newlyAside].map((e) => e.id);
 
   return (
     <div ref={region} data-testid="folder-notices" aria-live="polite" tabIndex={-1}>
@@ -72,12 +104,12 @@ export function FolderNotices() {
           <ul>
             {refused.changes.map((c) => (
               <li key={`r:${c.table}:${c.id}`}>
-                Your change to {nameOf(c.table, c.id)} was undone: {refusalText(c.reason)}.
+                Your change to {nameOf(c.table, c.id)} was undone: {refusalText(c.reason, c.table)}.
               </li>
             ))}
             {dropped.changes.map((c) => (
               <li key={`d:${c.table}:${c.id}`}>
-                {droppedText(nameOf(c.table, c.id), c.columns, c.reason)}
+                {droppedText(nameOf(c.table, c.id), c.columns, c.reason, c.table)}
               </li>
             ))}
           </ul>
@@ -86,12 +118,13 @@ export function FolderNotices() {
             size="sm"
             disabled={dismiss.busy}
             onClick={async () => {
-              if (
-                await dismiss.run(
-                  async () => void (await Promise.all([refused.clear(), dropped.clear()])),
-                )
-              )
+              const ok = await dismiss.run(
+                async () => void (await Promise.all([refused.clear(), dropped.clear()])),
+              );
+              if (ok) {
+                setResent(null);
                 focusNotices();
+              }
             }}
           >
             Dismiss
@@ -105,16 +138,18 @@ export function FolderNotices() {
           <ul>
             {unplaced.items.map((item) => {
               const name = nameOf(item.table, item.id);
+              const holds = holdsOf(item.table, item.id);
               return (
                 <li key={item.id} className="py-1">
                   <p>
-                    {name} could not be saved: {refusalText(item.reason)}.
+                    {name} could not be saved: {refusalText(item.reason, item.table)}.
+                    {holds && ` It holds ${holds}.`}
                     {item.content > 0 && ` ${itemsWithUnsentWork(item.content)} are in it.`}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     {item.placeable && (
                       <PlaceControl
-                        id={item.id}
+                        setAside={setAside}
                         name={name}
                         place={(parentId) => unplaced.place(item.id, parentId)}
                         onDone={focusNotices}
@@ -124,7 +159,9 @@ export function FolderNotices() {
                       label="Delete"
                       name={`Delete ${name}`}
                       firstCount={item.content}
-                      question={(n) => deleteQuestion(name, n)}
+                      question={(n) =>
+                        deleteQuestion(name, holds, !item.stored && NEVER_SAVED.has(item.reason), n)
+                      }
                       confirmName={(n) => deleteName(name, n)}
                       run={(agreed) => unplaced.discard(item.id, agreed)}
                       onDone={focusNotices}
@@ -142,12 +179,13 @@ export function FolderNotices() {
           <ul>
             {quarantined.items.map((item) => {
               const name = nameOf(item.table, item.id);
+              const holds = holdsOf(item.table, item.id);
               const isNew = item.pendingCreate !== undefined;
               return (
                 <li key={`${item.table}:${item.id}`} className="py-1">
                   <p>
                     {isNew ? `${name} is new and` : `Changes to ${name}`} could not be saved:{' '}
-                    {refusalText(item.reason)}.
+                    {refusalText(item.reason, item.table)}.{isNew && holds && ` It holds ${holds}.`}
                   </p>
                   <DeleteFlow
                     label={isNew ? 'Delete' : 'Discard change'}
@@ -155,8 +193,13 @@ export function FolderNotices() {
                     firstCount={item.content}
                     question={(n) =>
                       isNew
-                        ? deleteQuestion(name, n)
-                        : `Discard your change to ${name}? Only this change goes. The folder stays as it is.`
+                        ? deleteQuestion(
+                            name,
+                            holds,
+                            !item.stored && NEVER_SAVED.has(item.reason),
+                            n,
+                          )
+                        : discardQuestion(name)
                     }
                     confirmName={(n) => (isNew ? deleteName(name, n) : `Discard change to ${name}`)}
                     run={(agreed) => quarantined.discard(item.table, item.id, agreed)}
@@ -170,17 +213,24 @@ export function FolderNotices() {
             variant="secondary"
             size="sm"
             disabled={retry.busy}
-            onClick={() => retry.run(async () => setResent(await quarantined.retry()))}
+            onClick={async () => {
+              const keys = new Set(quarantined.items.map(entryKey));
+              const ok = await retry.run(async () =>
+                setResent({ count: await quarantined.retry(), keys }),
+              );
+              if (ok) focusNotices();
+            }}
           >
             Try again
           </Button>
-          {resent !== null && (
-            <p>
-              {resent} {resent === 1 ? 'item' : 'items'} sent again.
-            </p>
-          )}
           <Failure message={retry.error} />
         </Section>
+      )}
+
+      {resent && (
+        <p className="p-3 text-sm">
+          {resent.count} {resent.count === 1 ? 'item' : 'items'} sent again.
+        </p>
       )}
     </div>
   );

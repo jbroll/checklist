@@ -166,6 +166,8 @@ interface TreeControl {
   frozen: boolean;
   /** Rows that `useFolderTree` marks `lost`. */
   lost: Set<string>;
+  /** Unsent rows whose folder is gone: in neither `mine` nor `shared`, found only by `byId`. */
+  unsent: Set<string>;
 }
 
 let treeControl: TreeControl = {
@@ -173,12 +175,19 @@ let treeControl: TreeControl = {
   sharedTops: new Set(),
   frozen: false,
   lost: new Set(),
+  unsent: new Set(),
 };
 let frozenRows: Row[] | null = null;
 
 /** Replaces what the `useFolderTree` stand-in reports; call it before rendering, `{}` to reset. */
 export function setTreeControl(
-  control: Partial<{ ready: boolean; sharedTops: string[]; frozen: boolean; lost: string[] }>,
+  control: Partial<{
+    ready: boolean;
+    sharedTops: string[];
+    frozen: boolean;
+    lost: string[];
+    unsent: string[];
+  }>,
 ): void {
   frozenRows = null;
   treeControl = {
@@ -186,6 +195,7 @@ export function setTreeControl(
     sharedTops: new Set(control.sharedTops),
     frozen: control.frozen ?? false,
     lost: new Set(control.lost),
+    unsent: new Set(control.unsent),
   };
 }
 
@@ -197,7 +207,7 @@ interface MockFolderNode extends RawFolderRow {
 /**
  * Stands in for `useFolderTree('folder')`: every row of the active graph is the person's own
  * unless `setTreeControl` names it a shared top. As in the SDK, a row whose parent is missing is a
- * shared top, and `lost` rows are marked.
+ * shared top, except an `unsent` one, which only `byId` finds, and `lost` rows are marked.
  */
 function useFolderTreeMock(_table: string) {
   const g = getActiveGraph();
@@ -211,7 +221,7 @@ function useFolderTreeMock(_table: string) {
     },
     (a, b) => JSON.stringify(a) === JSON.stringify(b),
   );
-  const { ready, sharedTops, lost } = treeControl;
+  const { ready, sharedTops, lost, unsent } = treeControl;
   return useMemo(() => {
     const nodes = new Map<string, MockFolderNode>();
     for (const row of [...rows].sort(compareFolders))
@@ -223,10 +233,10 @@ function useFolderTreeMock(_table: string) {
       if (sharedTops.has(node.id)) shared.push(node);
       else if (parent) parent.children.push(node);
       else if (node.parent_id === null) mine.push(node);
-      else shared.push(node);
+      else if (!unsent.has(node.id)) shared.push(node);
     }
     return { mine, shared, ready, byId: (id: string) => nodes.get(id) };
-  }, [rows, ready, sharedTops, lost]);
+  }, [rows, ready, sharedTops, lost, unsent]);
 }
 
 export type Unplaced = ReturnType<typeof import('@/rowboat').useUnplaced>;

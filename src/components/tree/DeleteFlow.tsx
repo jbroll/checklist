@@ -10,13 +10,15 @@ interface DeleteFlowProps {
   /** How many items with unsent work the first question names; null runs with none agreed and asks only if there are some. */
   firstCount: number | null;
   question: (count: number) => string;
+  /** The text of the button that deletes, naming the folder. */
   confirmName: (count: number) => string;
   run: (agreed: number) => Promise<void>;
   onDone?: () => void;
 }
 
 /**
- * Deleting takes the number of unsent items the person agreed to. When more would go, nothing is
+ * Cancel comes before the button that deletes, so that the second click of a double click lands on
+ * Cancel, both on the first question and on the one asked again behind a new button. Deleting takes the number of unsent items the person agreed to. When more would go, nothing is
  * deleted and the question is asked again with the new number, behind a new button, so that a
  * double click on the first cannot answer the second.
  */
@@ -64,21 +66,22 @@ export function DeleteFlow({
           {label}
         </Button>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <output>{question(asking)}</output>
-          <Button
-            key={asking}
-            variant="danger"
-            size="sm"
-            aria-label={confirmName(asking)}
-            disabled={busy}
-            onClick={() => attempt(asking)}
-          >
-            Delete
-          </Button>
-          <Button ref={cancel} variant="secondary" size="sm" onClick={() => setAsking(null)}>
-            Cancel
-          </Button>
+        <div>
+          <output className="block">{question(asking)}</output>
+          <div className="flex gap-2">
+            <Button ref={cancel} variant="secondary" size="sm" onClick={() => setAsking(null)}>
+              Cancel
+            </Button>
+            <Button
+              key={asking}
+              variant="danger"
+              size="sm"
+              disabled={busy}
+              onClick={() => attempt(asking)}
+            >
+              {confirmName(asking)}
+            </Button>
+          </div>
         </div>
       )}
       {error && (

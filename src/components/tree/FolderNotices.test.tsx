@@ -45,6 +45,38 @@ const aside = (id: string, extra = {}) => ({
 const unplacedItem = (id: string, extra = {}) =>
   aside(id, { pendingCreate: { createId: 1, stamp: 's' }, placeable: true, ...extra });
 
+const listItem = (id: string) => ({
+  id,
+  name: id,
+  type: 'item' as const,
+  path: id,
+  expanded: false,
+  sortOrder: 0,
+  archived: false,
+  defaultQuantity: '',
+  createdAt: 1,
+});
+const listSession = (id: string) => ({
+  id,
+  name: id,
+  itemStates: {},
+  archived: false,
+  categoryExpanded: {},
+  viewMode: 'flat' as const,
+  selectedCount: 0,
+  checkedCount: 0,
+  remainingCount: 0,
+  createdAt: 1,
+  lastActivityAt: 1,
+});
+const fullList = (id: string, extra = {}) =>
+  row(id, {
+    parent_id: 'gone',
+    items: [listItem('a'), listItem('b'), listItem('c')],
+    sessions: [listSession('s1')],
+    ...extra,
+  });
+
 let n: NoticeControl;
 
 function show(rows = [row('Groceries'), row('Trip')]) {
@@ -173,7 +205,7 @@ describe('FolderNotices', () => {
 
     it('offers only folders the person writes that are neither lost nor archived, and the top level', async () => {
       n.unplaced.items = [unplacedItem('Trip')];
-      setTreeControl({ lost: ['Lost'] });
+      setTreeControl({ lost: ['Lost'], unsent: ['Trip'] });
       setFolderRoles({
         Trip: writer,
         Mine: writer,
@@ -191,6 +223,35 @@ describe('FolderNotices', () => {
             row('Lost', { type: 'folder' }),
             row('Old', { type: 'folder', archived: true }),
             row('AList', { type: 'template-folder' }),
+          ],
+        },
+      });
+      await userEvent.click(screen.getByRole('button', { name: /choose a folder for trip/i }));
+      const options = within(screen.getByRole('combobox')).getAllByRole('option');
+      expect(options.map((o) => o.textContent)).toEqual(['Top level', 'Mine']);
+    });
+
+    it('leaves out every set-aside folder and what is below it, and a role of null', async () => {
+      n.unplaced.items = [unplacedItem('Trip'), unplacedItem('Camp')];
+      n.quarantined.items = [aside('Newbie', { pendingCreate: { createId: 2, stamp: 's' } })];
+      setTreeControl({ unsent: ['Trip', 'Camp', 'Newbie'] });
+      setFolderRoles({
+        Trip: writer,
+        Camp: writer,
+        Newbie: writer,
+        Under: writer,
+        Mine: writer,
+        Unsent: { role: null, isOwner: false, lost: false },
+      });
+      renderWithRowboat(<FolderNotices />, {
+        seed: {
+          folder: [
+            row('Trip', { type: 'folder', parent_id: 'gone' }),
+            row('Camp', { type: 'folder', parent_id: 'gone' }),
+            row('Newbie', { type: 'folder', parent_id: 'gone' }),
+            row('Under', { type: 'folder', parent_id: 'Camp' }),
+            row('Mine', { type: 'folder' }),
+            row('Unsent', { type: 'folder' }),
           ],
         },
       });
@@ -220,12 +281,17 @@ describe('FolderNotices', () => {
     });
 
     it('shows a failed place and keeps the item', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
       n.unplaced.items = [unplacedItem('Trip')];
-      n.unplaced.place = vi.fn().mockRejectedValue(new Error('not writable'));
+      n.unplaced.place = vi
+        .fn()
+        .mockRejectedValue(new Error('placeRefused: folder/f-123 is set aside too'));
       show();
       await userEvent.click(screen.getByRole('button', { name: /choose a folder for trip/i }));
       await userEvent.click(screen.getByRole('button', { name: /move trip here/i }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('not writable');
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/Trip couldn't be moved there/);
+      expect(alert.textContent).not.toContain('f-123');
       expect(screen.getByRole('region', { name: "Couldn't be placed" })).toHaveTextContent('Trip');
     });
 
@@ -238,9 +304,9 @@ describe('FolderNotices', () => {
       expect(screen.getByRole('status')).toHaveTextContent(
         /2 items with work that was never saved/,
       );
-      await userEvent.click(
-        screen.getByRole('button', { name: /delete trip and 2 unsent items/i }),
-      );
+      const confirm = screen.getByRole('button', { name: /delete trip and 2 unsent items/i });
+      expect(confirm).toHaveTextContent('Delete Trip and 2 unsent items');
+      await userEvent.click(confirm);
       expect(n.unplaced.discard).toHaveBeenCalledWith('Trip', 2);
     });
 
@@ -267,9 +333,48 @@ describe('FolderNotices', () => {
       const second = await screen.findByRole('button', { name: /delete trip and 3 unsent items/i });
       expect(second).not.toBe(first);
       expect(first).not.toBeInTheDocument();
+      const buttons = within(second.parentElement as HTMLElement).getAllByRole('button');
+      expect(buttons.map((b) => b.textContent)).toEqual([
+        'Cancel',
+        'Delete Trip and 3 unsent items',
+      ]);
       expect(n.unplaced.discard).toHaveBeenCalledTimes(1);
       await userEvent.click(second);
       expect(n.unplaced.discard).toHaveBeenLastCalledWith('Trip', 3);
+    });
+
+    it('puts Cancel, never a button that deletes, where the first click landed', async () => {
+      n.unplaced.items = [unplacedItem('Trip', { content: 1, placeable: false })];
+      show();
+      const idle = screen.getByRole('button', { name: /^delete trip$/i });
+      const at = Array.from((idle.parentElement as HTMLElement).querySelectorAll('button')).indexOf(
+        idle,
+      );
+      await userEvent.click(idle);
+      const asked = screen.getByRole('button', { name: /^delete trip and 1 unsent item$/i });
+      const buttons = within(asked.parentElement as HTMLElement).getAllByRole('button');
+      expect(buttons[at]?.textContent).toBe('Cancel');
+    });
+
+    it('lists the items and sessions of an unplaced list in its line and its question', async () => {
+      n.unplaced.items = [unplacedItem('Trip', { content: 0 })];
+      show([fullList('Trip')]);
+      expect(screen.getByRole('region', { name: "Couldn't be placed" })).toHaveTextContent(
+        'It holds 3 items and 1 session',
+      );
+      await userEvent.click(screen.getByRole('button', { name: /^delete trip$/i }));
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'It holds 3 items and 1 session, which go with it',
+      );
+    });
+
+    it('says only that it may come back when the server may hold the folder', async () => {
+      n.unplaced.items = [unplacedItem('Trip', { reason: 'group_exists' })];
+      show();
+      await userEvent.click(screen.getByRole('button', { name: /^delete trip$/i }));
+      const text = screen.getByRole('status').textContent;
+      expect(text).toContain('comes back at the next sync');
+      expect(text).not.toContain('cannot be brought back');
     });
 
     it('shows a failed delete', async () => {
@@ -288,16 +393,35 @@ describe('FolderNotices', () => {
       show();
       const section = screen.getByRole('region', { name: "Work that couldn't be saved" });
       expect(section).toHaveTextContent('Groceries');
-      expect(section).toHaveTextContent('You no longer have access to that folder');
+      expect(section).toHaveTextContent("You can't change that folder any more");
     });
 
-    it('has one Try again, which says how many were sent', async () => {
+    it('has one Try again, and shows how many were sent after the list empties', async () => {
       n.quarantined.items = [aside('Groceries'), aside('Trip')];
-      n.quarantined.retry = vi.fn().mockResolvedValue(2);
+      n.quarantined.retry = vi.fn(async () => {
+        n.quarantined.items = [];
+        return 2;
+      });
       show();
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(n.quarantined.retry).toHaveBeenCalledTimes(1);
       expect(await screen.findByText(/2 items sent again/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('folder-notices')).toHaveFocus();
+    });
+
+    it('forgets the result when a new refusal arrives', async () => {
+      n.quarantined.items = [aside('Groceries')];
+      n.quarantined.retry = vi.fn(async () => {
+        n.quarantined.items = [];
+        return 1;
+      });
+      const { rerender } = show();
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText(/1 item sent again/i)).toBeInTheDocument();
+      n.quarantined.items = [aside('Trip', { at: 9 })];
+      rerender(<FolderNotices />);
+      expect(screen.queryByText(/sent again/i)).not.toBeInTheDocument();
     });
 
     it('shows a failed Try again and runs once at a time', async () => {
@@ -323,8 +447,12 @@ describe('FolderNotices', () => {
       n.quarantined.discard = vi.fn().mockResolvedValue(undefined);
       show();
       await userEvent.click(screen.getByRole('button', { name: /discard change to groceries/i }));
-      expect(screen.getByRole('status')).toHaveTextContent(/only this change goes.*stays/i);
-      await userEvent.click(screen.getByRole('button', { name: /discard change to groceries/i }));
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /All of your unsaved changes to Groceries go.*last saved version/i,
+      );
+      const confirm = screen.getByRole('button', { name: /discard change to groceries/i });
+      expect(confirm).toHaveTextContent('Discard change to Groceries');
+      await userEvent.click(confirm);
       expect(n.quarantined.discard).toHaveBeenCalledWith('folder', 'Groceries', 0);
     });
 
@@ -333,14 +461,39 @@ describe('FolderNotices', () => {
         aside('Trip', { pendingCreate: { createId: 1, stamp: 's' }, content: 1 }),
       ];
       n.quarantined.discard = vi.fn().mockResolvedValue(undefined);
-      show();
+      show([fullList('Trip')]);
       await userEvent.click(screen.getByRole('button', { name: /^delete trip$/i }));
       expect(screen.getByRole('status')).toHaveTextContent(/never saved.*cannot be brought back/i);
+      expect(screen.getByRole('status')).toHaveTextContent('It holds 3 items and 1 session');
       await userEvent.click(screen.getByRole('button', { name: /delete trip and 1 unsent item/i }));
       expect(n.quarantined.discard).toHaveBeenCalledWith('folder', 'Trip', 1);
     });
 
-    it('does not list an item twice when it is also unplaced', () => {
+    it('names a list that is new here and its items in the line', () => {
+      n.quarantined.items = [aside('Trip', { pendingCreate: { createId: 1, stamp: 's' } })];
+      show([fullList('Trip')]);
+      expect(screen.getByRole('region', { name: "Work that couldn't be saved" })).toHaveTextContent(
+        'It holds 3 items and 1 session',
+      );
+    });
+
+    it('says a writer who became a reader cannot change the folder any more', () => {
+      n.quarantined.items = [aside('Groceries', { reason: 'unauthorized_group' })];
+      show();
+      expect(screen.getByTestId('folder-notices')).toHaveTextContent(
+        "You can't change that folder any more",
+      );
+    });
+
+    it('gives a settings change no folder wording', () => {
+      n.quarantined.items = [aside('s1', { table: 'user_settings', reason: 'unauthorized_group' })];
+      show();
+      const text = screen.getByTestId('folder-notices').textContent;
+      expect(text).toContain('your settings');
+      expect(text).not.toMatch(/folder/i);
+    });
+
+    it('lists an unplaced and a quarantined item each in its own section', () => {
       n.unplaced.items = [unplacedItem('Trip')];
       n.quarantined.items = [aside('Groceries')];
       show();

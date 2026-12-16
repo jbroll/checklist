@@ -41,13 +41,29 @@ describe('LostFolderNotice', () => {
     render(<LostFolderNotice folder={folder} />);
     await userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /2 items with work that was never saved/,
+      /2 folders or lists with work that was never saved/,
     );
     expect(n.forget).toHaveBeenCalledTimes(1);
     await userEvent.click(
-      screen.getByRole('button', { name: /delete 2 unsent items and remove garden/i }),
+      screen.getByRole('button', { name: /remove garden and delete unsent work/i }),
     );
     expect(n.forget).toHaveBeenLastCalledWith('folder', 'f1', { discardUnsent: 2 });
+  });
+
+  it('shows the visible confirm text and puts Cancel where the first click landed', async () => {
+    n.forget.mockRejectedValueOnce(new UnsentWorkError('folder', 'f1', 2));
+    render(<LostFolderNotice folder={folder} />);
+    const idle = screen.getByRole('button', { name: /remove garden from this device/i });
+    const at = Array.from((idle.parentElement as HTMLElement).querySelectorAll('button')).indexOf(
+      idle,
+    );
+    await userEvent.click(idle);
+    const confirm = await screen.findByRole('button', {
+      name: /remove garden and delete unsent work/i,
+    });
+    expect(confirm).toHaveTextContent('Remove Garden and delete unsent work');
+    const buttons = Array.from((confirm.parentElement as HTMLElement).querySelectorAll('button'));
+    expect(buttons[at]?.textContent).toBe('Cancel');
   });
 
   it('asks again with the larger number if more work arrived meanwhile', async () => {
@@ -58,10 +74,10 @@ describe('LostFolderNotice', () => {
     render(<LostFolderNotice folder={folder} />);
     await userEvent.click(screen.getByRole('button', { name: /remove garden from this device/i }));
     await userEvent.click(
-      await screen.findByRole('button', { name: /delete 1 unsent item and remove/i }),
+      await screen.findByRole('button', { name: /remove garden and delete unsent work/i }),
     );
     await userEvent.click(
-      await screen.findByRole('button', { name: /delete 4 unsent items and remove/i }),
+      await screen.findByRole('button', { name: /remove garden and delete unsent work/i }),
     );
     expect(n.forget).toHaveBeenLastCalledWith('folder', 'f1', { discardUnsent: 4 });
   });
