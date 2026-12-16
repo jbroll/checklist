@@ -83,8 +83,8 @@ Two investigations (2026-07-17) established the surface:
 
 - **CheckList requires** from rowboat: relational client + sync engine, BetterAuth identity with
   `user.id` = account = root scope group, `/api/sync` with **scope-group RBAC**, sharing
-  (`/api/shares/*`: invites, collaborators, reader/writer/admin roles), per-folder scope-group minting
-  (`POST /api/folders/group` → `createScopeGroup`), account-merge, and anon-claim. Billing is
+  (`/api/shares/*`: invites, collaborators, reader/writer/admin roles), per-folder scope groups
+  (the client names each folder's group, and the push that creates the folder makes it), account-merge, and anon-claim. Billing is
   CheckList's own (not rowboat).
 - **Hosted `rowboat-server` provides**: per-database sync proxy, BetterAuth `/api/auth/*`, account-
   merge, management API (create subscriber/database, **push schema + live-migrate**), console, backup,
@@ -266,8 +266,7 @@ groups nested under that root.
 - Exact console UX + management-API shape for issuer/JWKS register/rotate/revoke, and the JWKS
   refetch interval + clock-skew leeway (phase A).
 - JWT verifier library choice (e.g. `jose`) and where the `resolveAuthor` seam plugs it in (phase A).
-- Migration of CheckList's client `mintGroup`/`seedDefaultFolders` from `POST /api/folders/group` to
-  the rowboat group endpoint; first-sync root-group auto-provision hook location (phase B).
+- First-sync root-group auto-provision hook location (phase B).
 - `rowboat-sharing` changes to target per-database `__group*` tables + email transport wiring (phase C).
 - **Server assembly:** unchanged for auth — `identity.db` + `auth-betterauth` + the console stay
   (decision 2). The data-plane change is only wiring the new JWT verifier into the router's
@@ -290,10 +289,16 @@ create database with `compileSchema(shared/schema)` → register the JWT issuer)
 
 Each run checks `shared/schema.lock.json` and refuses when it is missing or its last hash is not the
 schema's (`npm run schema:lock` appends a version, `npm run schema:check` tests it). A new database is
-created at the lock's last version. An existing one is migrated to it, and a database created before
-schema hashes is first adopted at the highest lock version matching its stored manifest. The client
-sends that version as its sync `appVersion` (`shared/schemaVersion.ts`), and a tenant refuses a lower
-one with `409 schema_behind`.
+created at the lock's last version. An existing one made from this lock's history is migrated to it,
+and a database created before schema hashes is first adopted at the highest lock version matching its
+stored manifest. The client sends that version as its sync `appVersion` (`shared/schemaVersion.ts`),
+and a tenant refuses a lower one with `409 schema_behind`.
+
+A tenant made under the schema from before the folder SDK has a different history, so it can't be
+migrated to this lock. A local one is recreated: stop `npm run dev`, delete `.rowboat-dev/`, start
+it again. `scripts/dev-rowboat.sh` deletes `rowboat-tenant.local.json` itself when `.rowboat-dev/`
+is missing, then provisions a new tenant. Production is rewritten once by Rowboat's release
+converter, and the three apps and the Rowboat service go live together.
 
 Outputs land in a gitignored `rowboat-tenant.<env>.json` (holds the once-shown `managementKey` +
 `databaseId` + issuer). The printed `databaseId` / `issuer` / `audience` are what sub-project C wires
@@ -394,6 +399,25 @@ The last two local-group-table drivers moved to hosted rowboat, so `registerAuth
   better-auth `user.create.after` hook that used to write the local group tables is disabled.
 - `account_merge` (via `registerIdentityTables`) and `share_invites` (via `registerShareTables`) stay
   local — they are CheckList identity state rowboat knows nothing about.
+
+### Folder trees (landed)
+
+CheckList's `folder` table is a Rowboat folder tree (`folderColumns('folder')`, written with
+`folderOps`). Every folder has its own scope group, which the client names when it creates the row.
+The push that carries the row makes the group on hosted rowboat and links it under the parent
+folder's group, or under the account's root group at the top level. A move relinks it. So a folder is
+shared by granting a role on its own group, a role reaches everything below, and a folder can't be
+shared until its first push.
+
+Roles are checked on the server for every create, move and remove. A reader reads, a writer also
+edits, creates, moves, archives and removes inside the folder, and an admin also shares. Only the
+owner of a tree changes its top level, so only the owner moves or removes a shared top folder. A
+folder or list moved out of a folder shared with someone leaves that person's pull: their copy
+stays on their device as a lost folder, read-only, until they remove it. An item added offline to a
+folder that was deleted meanwhile is refused (`parent_gone`) and listed as "Couldn't be placed".
+
+`e2e/sharing-closed-loop.spec.ts` and `e2e/shared-folder-roles.spec.ts` run these cases against the
+real server with two accounts.
 
 ## Non-goals
 - Changing CheckList's login/branding (it stays CheckList's BetterAuth).

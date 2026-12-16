@@ -117,3 +117,18 @@ export async function waitForAuthedShell(page: Page): Promise<void> {
   if (await isAuthed(page)) return;
   throw new Error('Authenticated app shell not ready after reload retries');
 }
+
+/** Sign into an EXISTING email/password account through the real UI, as on a second device. */
+export async function signInWithEmail(
+  page: Page,
+  creds: { email: string; password: string },
+): Promise<void> {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await openEmailSignInForm(page);
+  await page.locator('#signin-email').fill(creds.email);
+  await page.locator('#signin-password').fill(creds.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  // No reload after the click, for the reason given at signUpAndSignIn.
+  await waitForAuthedShell(page);
+}

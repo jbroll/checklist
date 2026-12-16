@@ -26,6 +26,10 @@ a generated date name import as unnamed.
 
 Folders form a tree via a self-referencing `parent_id`, not a nested document.
 
+Session retention cleanup (`useSessionCleanup`, mounted in `AppContainer`) starts once the tree is
+`ready` and archives sessions past the tier's retention window, only on lists in `mine`: a list
+shared with the person is not theirs to clean.
+
 The top-level view (folder tree vs. an open session) is driven by a hash-based history state
 (`src/lib/useNavigationHistory.ts`, threaded through `AppContainer` and into `SessionView`), so
 browser back/forward toggle tree↔session and the in-session edit mode. It is **nav-only**: opening a
@@ -255,18 +259,17 @@ name is null; a member whose account was deleted still holds the membership and 
 account (<account id>)" with Remove. Below them the dialog lists, by the name of the folder each is
 on, the grants and pending invites on folders under this one (`accessBelow`), each with Remove or
 Revoke. A grant on a deleted folder is listed as "Deleted folder", and a grant on an account's own
-root group has no Remove. When `accessBelow` is null the dialog says it couldn't load it, never
-that nobody has access. A folder just created has no group on the server until its first push, so
-while `useFolderRole` says the person owns it and the collaborator list answers 403 `forbidden`
+root group has no Remove. `accessBelow` is null while it loads, for someone who is not an admin,
+and after a failure. Only a failure makes the dialog say it couldn't load it, and the other two
+show nothing, so the dialog never says that nobody has access. A folder just created has no group
+on the server until its first push, so while `useFolderRole` says the person owns it and the collaborator list answers 403 `forbidden`
 (which a failed request never does for someone with access), the dialog says "Saving this folder"
 (and that the device is offline, when it is) and reloads after each good sync round. Any other
 failure shows its error, with whatever loaded. A failed fetch (a `TypeError`, or any error while the
 browser is offline) shows that the device is offline instead of an empty list, and both notices stay
 until the reload after the next good round settles.
 
-Session retention cleanup (`useSessionCleanup`, mounted in `AppContainer`) starts once the tree is
-`ready` and archives expired sessions only on lists in `mine`; a list shared with the person is not
-theirs to clean. Errors are shown by `SharingError.code`:
+Errors are shown by `SharingError.code`:
 `root_group` (the folder is still in the account's private root group), `forbidden` (not an admin of
 the folder), otherwise a generic message. Every message on the dialog and the invite page ends with
 the error code, or the HTTP status when there is none (`sharingErrorText.ts`), and the full error
@@ -334,15 +337,15 @@ src/
 │   ├── sharing/ auth/           # share dialog + invite accept; merge flow
 │   ├── billing/ import/ export/
 ├── services/
-│   ├── folderService.ts folderListHandles.ts   # folder ops + rb.ordered handles
+│   ├── folderRows.ts folderListHandles.ts   # folder rows + rb.ordered handles
 │   ├── templateService.ts sessionService.ts
 │   ├── subscriptionService.ts sessionCleanupService.ts
 │   └── import/ export/
 └── lib/
     ├── auth-client.ts    # BetterAuth client
     ├── account-merge.ts  # rowboat account-merge fetch client
-    ├── brand.ts          # white-label branding
-    └── rowboat.tsx          # rowboat provider + sync loop + anon-claim wiring
+    └── brand.ts          # white-label branding
+src/rowboat/              # provider (createSyncedRowboat), provision, auth hooks: the narrow waist
 backend/src/
 ├── index.ts              # identity + sharing on one sqlite db
 └── billing/              # Stripe client, webhooks, /api/billing routes (not mounted)

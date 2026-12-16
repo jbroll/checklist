@@ -2,7 +2,8 @@
  * Subscription Service — headless functions over the rowboat graph. Subscription/preference state
  * lives in the `user_settings` singleton row (cached from the backend source of truth for offline);
  * callers pass the list count, which comes from the folder tree. Beta status grants Plus-tier
- * limits. The `?? 'free'` / `?? 'beta'` defaults for a missing settings row are the DESIGNED new-user defaults, not fallbacks.
+ * limits. The `?? 'free'` / `?? 'beta'` defaults for a missing settings row are the DESIGNED
+ * new-user defaults, not fallbacks.
  */
 
 import type { RelationalGraph } from '@jbroll/rowboat-schema';

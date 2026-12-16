@@ -11,29 +11,10 @@
  * Uses real email/password auth (CHECKLIST_TEST_AUTH=1, see e2e/helpers/rowboat-auth.ts):
  * signup on device 1, signin (same credentials) on device 2.
  */
-import { expect, test, type Page } from '@playwright/test';
-import {
-  openEmailSignInForm,
-  signUpAndSignIn,
-  uniqueAuthedEmail,
-  waitForAuthedShell,
-} from './helpers/rowboat-auth';
-
-/** Sign into an EXISTING email/password account through the real UI. */
-async function signInWithEmail(
-  page: Page,
-  creds: { email: string; password: string },
-): Promise<void> {
-  await page.goto('/');
-  await page.waitForLoadState('networkidle');
-  await openEmailSignInForm(page);
-  await page.locator('#signin-email').fill(creds.email);
-  await page.locator('#signin-password').fill(creds.password);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  // Same no-reload rule as signup (see signUpAndSignIn): the session hook swaps the
-  // tree reactively; reloading mid-transition wedges Dexie for the page's lifetime.
-  await waitForAuthedShell(page);
-}
+import { expect, test } from '@playwright/test';
+import { uniqueFolderName } from './helpers/folder-name';
+import { signInWithEmail, signUpAndSignIn, uniqueAuthedEmail } from './helpers/rowboat-auth';
+import { addItem, clickRow, createFolderIn, createListIn, expectNested, folderRow } from './helpers/tree';
 
 test('second-device login keeps exactly one seeded Quick Errands list', async ({
   page,
@@ -77,4 +58,40 @@ test('second-device login keeps exactly one seeded Quick Errands list', async ({
 
   // Device 1 is unaffected by device 2's login.
   expect(await page.getByText('Quick Errands').count()).toBe(1);
+});
+
+test('a folder made while signed out keeps its list and item after sign-in, on every device', async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const folder = uniqueFolderName('Signed Out Folder');
+  const list = uniqueFolderName('Signed Out List');
+  const item = uniqueFolderName('anon item');
+  const email = uniqueAuthedEmail('signed-out-folder');
+  const password = 'Checklist-New-Device-2026!';
+
+  await page.goto('/');
+  await createFolderIn(page, null, folder);
+  await createListIn(page, folder, list);
+  await expectNested(page, folder, list);
+  await addItem(page, list, item);
+
+  await signUpAndSignIn(page, { email, password, name: 'Signed Out Tester' });
+  await expect(folderRow(page, folder)).toBeVisible({ timeout: 30_000 });
+  await expectNested(page, folder, list);
+  await clickRow(page, list);
+  await expect(page.getByText(item).first()).toBeVisible();
+
+  const device2 = await browser.newContext();
+  const page2 = await device2.newPage();
+  try {
+    await signInWithEmail(page2, { email, password });
+    await expect(folderRow(page2, folder)).toBeVisible({ timeout: 60_000 });
+    await expectNested(page2, folder, list);
+    await clickRow(page2, list);
+    await expect(page2.getByText(item).first()).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await device2.close();
+  }
 });

@@ -42,7 +42,12 @@ accounts' signup emails so they can log in.
 
 ## Running
 
-GreenMail binds to localhost on the gpu, so run on the gpu or via an SSH tunnel.
+CI runs it with `sci push checklist/e2e-invite` (`ci/e2e-invite`, the same pattern as
+`ci/e2e-merge`). The script defaults the mail settings to the CI host's local GreenMail and runs
+`--project=invite`, which first runs `auth-setup`. The default `ci/e2e` has no mail settings, so it
+never runs this suite.
+
+Elsewhere, GreenMail binds to localhost on the gpu, so run on the gpu or via an SSH tunnel.
 
 ```bash
 # On the gpu (GreenMail is local):

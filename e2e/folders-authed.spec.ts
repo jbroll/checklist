@@ -12,8 +12,22 @@
  */
 import { expect, test } from '@playwright/test';
 import { uniqueFolderName } from './helpers/folder-name';
-import { createFolder } from './helpers/invite-helper';
-import { signUpAndSignIn, uniqueAuthedEmail } from './helpers/rowboat-auth';
+import { createFolder, waitForFolderPush } from './helpers/invite-helper';
+import {
+  signInWithEmail,
+  signUpAndSignIn,
+  uniqueAuthedEmail,
+  waitForAuthedShell,
+} from './helpers/rowboat-auth';
+import {
+  createFolderIn,
+  deleteForGood,
+  dragRowTo,
+  expectNested,
+  folderRow,
+  reorderZone,
+  topLevelNames,
+} from './helpers/tree';
 
 test('authed user creates a folder and it persists across reload', async ({ page }) => {
   page.on('console', async (m) => {
@@ -60,4 +74,65 @@ test('authed user creates a folder and it persists across reload', async ({ page
   expect(syncRequests.every((r) => r.hasBearer)).toBe(true);
   expect(syncRequests.every((r) => r.url.includes('/db/'))).toBe(true);
   expect(syncRequests.some((r) => r.url.startsWith('http://localhost:3020/'))).toBe(true);
+});
+
+test('dragging a folder between two siblings reorders them and the order survives a reload', async ({
+  page,
+}) => {
+  const [a, b, c] = ['A', 'B', 'C'].map((letter) => uniqueFolderName(`Order ${letter}`));
+  await signUpAndSignIn(page, {
+    email: uniqueAuthedEmail('folders-reorder'),
+    password: 'Checklist-Authed-Test-2026!',
+    name: 'Reorder Tester',
+  });
+  for (const name of [a, b, c]) await createFolderIn(page, null, name);
+  const before = await topLevelNames(page);
+  expect(before.slice(-3)).toEqual([a, b, c]);
+
+  // Drop strips sit before the first row and after every row: the one after B is the third after the first.
+  await dragRowTo(page, a, () => reorderZone(page, before.indexOf(b) + 1));
+  const expected = [...before.slice(0, -3), b, a, c];
+  await expect.poll(() => topLevelNames(page)).toEqual(expected);
+
+  await page.reload();
+  await waitForAuthedShell(page);
+  await expect.poll(() => topLevelNames(page)).toEqual(expected);
+});
+
+test('folders created, moved and deleted offline show on a second device after reconnecting', async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const email = uniqueAuthedEmail('folders-offline');
+  const password = 'Checklist-Authed-Test-2026!';
+  const kept = uniqueFolderName('Kept');
+  const doomed = uniqueFolderName('Doomed');
+  const fresh = uniqueFolderName('Fresh');
+  await signUpAndSignIn(page, { email, password, name: 'Offline Tester' });
+  const pushed = Promise.all([waitForFolderPush(page, kept), waitForFolderPush(page, doomed)]);
+  await createFolderIn(page, null, kept);
+  await createFolderIn(page, null, doomed);
+  await pushed;
+
+  const device2 = await browser.newContext();
+  const page2 = await device2.newPage();
+  try {
+    await signInWithEmail(page2, { email, password });
+    await expect(folderRow(page2, kept)).toBeVisible({ timeout: 30_000 });
+    await expect(folderRow(page2, doomed)).toBeVisible();
+
+    await page.context().setOffline(true);
+    await createFolderIn(page, null, fresh);
+    await dragRowTo(page, kept, () => folderRow(page, fresh));
+    await expect(folderRow(page, kept)).toHaveCount(0);
+    await deleteForGood(page, doomed);
+    await page.context().setOffline(false);
+
+    await expect(folderRow(page2, doomed)).toHaveCount(0, { timeout: 60_000 });
+    await expect(folderRow(page2, fresh)).toBeVisible();
+    await expectNested(page2, fresh, kept);
+  } finally {
+    await device2.close();
+  }
 });

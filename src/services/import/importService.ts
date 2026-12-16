@@ -5,9 +5,8 @@
  *
  * NOTE (scope): session-CSV import (`sessionImporter.ts` in the pre-port app) is NOT ported —
  * it was never wired into `ImportDialog`/`useImportDialog` even before the port (dead code), so
- * there is no behavior regression. Folder-tree JSON import here only creates NEW template
- * folders (matching `../export/jsonExporter.ts`'s flat `ExportedData.folders` shape — the export
- * format never nests organizational folders, so import doesn't need to either).
+ * there is no behavior regression. JSON import rebuilds the exported folder tree, folders and
+ * lists, as new folders (see `jsonImporter.ts`).
  */
 
 import { folderOps, type RelationalGraph } from '@jbroll/rowboat-schema';

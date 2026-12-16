@@ -65,10 +65,44 @@ is required first — is nutrition in scope for CheckList?**
   and `src/migrate-auth.ts`, so billing ships once index.ts mounts it, and `stripe.ts`'s
   `../../../shared/billing.js` import must bundle cleanly then.
 
+- **Who pays for a list in a folder shared with me.** Adding one checks the adder's own list
+  limit, although the list does not count toward it. Decide the billing rule, then change the
+  condition in `AppContainer.handleAddFolder` and `handleAddTemplateClick`.
+- **Rowboat's `useShareManager` hides a refused invite's reason.** When the access request fails after
+  a refused invite, the dialog says "Something went wrong" in place of the refusal. The fix belongs
+  in Rowboat.
+- **A failed collaborator load still says "No collaborators yet"** in the share dialog.
+- **The share dialog says "This device is offline"** for any network error, also when only the share
+  server is down.
+- **A device that never saw a folder's deletion can seed Quick Errands again** until the server's
+  deletion reaches it. Not confirmed by a test.
+- **A JSON import replaces `view_session_category_expanded` whole,** so entries for sessions that
+  are not in the file are lost.
+- **A drop on a list lands on the nearest folder,** because lists are disabled drop targets under
+  `closestCenter`.
+- **New and Import stay hidden** after browser Back from a read-only list until a folder is selected.
+- **`ReadOnlyListView` does not recheck access** when the person's role changes to writer while it is open.
+- **A stray menu separator** follows Restore in a folder's menu when Delete is hidden.
+- **Folder notices have no height limit** above the tree (`TreeView.tsx`), so a long list squeezes the
+  tree out.
+- **`DeleteFlow`:** Cancel stays active while a delete runs, focus is lost after Cancel and after
+  "Remove from this device", the confirm button overflows for one very long unbroken word, and its
+  tests use `shouldAdvanceTime`, which could be timing-sensitive on a loaded host.
+- **"1 item with work that was never saved go with it"** (`FolderNotices.tsx`) has the wrong verb for
+  a count of one. The count is always 0 today, because CheckList keeps a list's items in its row.
+- **`TreeTop` is declared twice** (`treeNodes.ts`, `folderRows.ts`).
+- **`listsIn` parses every row's items and sessions several times per change,** although `countLists`
+  needs only `type` and `archived`.
+- **No direct tests** for the `canRemove` guard inside `handleDelete`, or for `refused` on the reorder
+  and root drop zones.
+- **`InviteAcceptPage`'s "retry message without a code" test failed once** in a unit run and passed on
+  rerun.
+
 ## Standing notes & rationale
 
-- **Schema changes migrate the tenant in place.** `provision:*` migrates an existing tenant to the
-  schema lock's last version (see `docs/HOSTED_ROWBOAT.md` → sub-project B). rowboat's
+- **Schema changes migrate the tenant in place.** `provision:*` migrates a tenant made from the
+  schema lock's history to its last version (see `docs/HOSTED_ROWBOAT.md` → sub-project B). A local
+  tenant from the schema before the folder SDK can't migrate and is recreated (`CLAUDE.md`). rowboat's
   `rowboat migrate --plan` (expand/contract classification) and `movedFrom` column renames are not
   wired into a CheckList script yet.
 - **`knip.json`'s `better-auth` entry in `ignoreDependencies` has no home for its rationale** —

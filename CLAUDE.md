@@ -264,9 +264,13 @@ npm run preview      # Test production build
 - **Pull works, push is blocked** → a CORS preflight rejecting `Content-Encoding` (the client gzips
   push bodies); same doc section.
 - A schema change needs a new lock entry: run `npm run schema:lock` and commit
-  `shared/schema.lock.json`. `provision:*` refuses a stale lock, and re-running it migrates the
-  existing tenant to the new version. The client's sync `appVersion` is the lock's last version
-  (`shared/schemaVersion.ts`), so ship the new bundle before migrating a deployed tenant.
+  `shared/schema.lock.json`. `provision:*` refuses a stale lock, and re-running it migrates a tenant
+  made from this lock's history to the new version. The client's sync `appVersion` is the lock's
+  last version (`shared/schemaVersion.ts`), so ship the new bundle before migrating a deployed tenant.
+- A local tenant made before the folder SDK schema has a different history and can't migrate to
+  this one. Stop `npm run dev`, delete `.rowboat-dev/`, and start it again: `scripts/dev-rowboat.sh`
+  then deletes `rowboat-tenant.local.json` and provisions a new tenant. Production is rewritten by
+  Rowboat's release converter.
 
 ## Important Notes for AI Assistants
 

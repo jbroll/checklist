@@ -142,10 +142,7 @@ describe('SessionView by role', () => {
     });
 
     function readerProps(overrides = {}) {
-      const items = [
-        createMockItem('item-1', 'Milk', 'item'),
-        createMockItem('item-2', 'Bread', 'item'),
-      ];
+      const items = [createMockItem('item-1', 'Milk'), createMockItem('item-2', 'Bread')];
       const session = createMockSession('session-1', {
         'item-1': { selected: true, checked: false },
       });
