@@ -147,7 +147,10 @@ rows have unsent work, with their number. Rows below it that are not lost stay.
 The list limit counts the lists in `mine` that are neither archived nor under an archived folder
 (`useOwnListCount`, null until `ready`). Only `useFolderTree` knows which folders the account owns, so
 `subscriptionService` takes the count as an argument and the screens that show or check it wait for
-it. `getAllTemplateFolders` lists own and shared lists, leaving out archived ones and lists under an
+it. A list counts only for the owner of the tree it is in, so adding one to a folder shared with me
+never checks my limit, and a list someone adds to my folder counts in mine. Nothing stops that person
+when I am at my limit, because their device doesn't know my plan. Only New list checks the limit, so
+import, restoring and placing a refused list can pass it (`docs/BACKLOG.md`). `getAllTemplateFolders` lists own and shared lists, leaving out archived ones and lists under an
 archived folder, so Export is not offered on sessions of those.
 
 `TemplateItem` (category/item tree, `path`-based) and `SessionData` (per-item `itemStates`, view

@@ -65,9 +65,10 @@ is required first — is nutrition in scope for CheckList?**
   and `src/migrate-auth.ts`, so billing ships once index.ts mounts it, and `stripe.ts`'s
   `../../../shared/billing.js` import must bundle cleanly then.
 
-- **Who pays for a list in a folder shared with me.** Adding one checks the adder's own list
-  limit, although the list does not count toward it. Decide the billing rule, then change the
-  condition in `AppContainer.handleAddFolder` and `handleAddTemplateClick`.
+- **Only New list checks the list limit.** Someone at the limit can pass it with an import
+  (`importService.ts`, `jsonImporter.ts`), by restoring an archived list (`unarchiveNode`), or by
+  placing a list refused in a shared folder into their own tree (`PlaceControl.tsx`). Decide whether
+  these should check it.
 - **Rowboat's `useShareManager` hides a refused invite's reason.** When the access request fails after
   a refused invite, the dialog says "Something went wrong" in place of the refusal. The fix belongs
   in Rowboat.
@@ -76,7 +77,8 @@ is required first — is nutrition in scope for CheckList?**
 - **An account with no live folders may get Quick Errands seeded again** on each new store, because
   the check counts only the rows that store holds. Not confirmed by a test.
 - **Offline edits to a shared list are lost when write access is removed meanwhile.** Rowboat discards
-  them and keeps only the column names. Keeping them needs a change in Rowboat.
+  them and keeps only the column names. Keeping them needs a change in Rowboat. Accepted for the
+  folder release, since people hardly edit offline.
 - **A selection outlives its folder.** After the selected folder is archived or deleted, New and Import
   still put things in it, and after a permanent delete the create throws unhandled.
 - **A JSON import trusts a `parentId` that isn't in the file,** and puts the folder there when a folder

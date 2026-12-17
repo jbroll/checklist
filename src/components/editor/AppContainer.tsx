@@ -3,6 +3,7 @@ import { UpgradeBanner } from '@/components/billing';
 import { TreeView } from '@/components/tree';
 import { LoadingScreen } from '@/components/ui/loading';
 import { ItemLimitExceededError, useCheckListHierarchy, useFolder, useOwnListCount } from '@/hooks';
+import { useFolderAccess } from '@/hooks/useFolderAccess';
 import { useSessionCleanup } from '@/hooks/useSessionCleanup';
 import type { FolderAccess } from '@/lib/folderAccess';
 import { useDialogManager } from '@/lib/useDialogManager';
@@ -71,18 +72,23 @@ export function AppContainer({
   const [sessionExportData, setSessionExportData] = useState<SessionExportData | null>(null);
 
   const selectedFolder = useFolder(selectedFolderId ?? null) ?? null;
+  const selectedAccess = useFolderAccess(selectedFolderId ?? null);
   const sessionTemplate = useFolder(navState.view === 'session' ? navState.templateId : null);
   const importParentFolder =
     selectedFolder && selectedFolder.type === 'folder' ? selectedFolder : undefined;
 
+  const atListLimit = () => {
+    if (listCount === null) throw new Error('A list was added before the folder tree was ready');
+    // A list counts for the folder's owner. Own folders have a known role at once, so an unknown one
+    // is someone else's or gone.
+    if (!selectedAccess.known || !selectedAccess.owner) return false;
+    return subscriptionService.isAtListLimit(g, listCount);
+  };
+
   const handleAddFolder = async (name: string, isTemplate: boolean) => {
     try {
-      if (isTemplate) {
-        if (listCount === null)
-          throw new Error('A list was added before the folder tree was ready');
-        if (!subscriptionService.canCreateList(g, listCount)) {
-          throw new ItemLimitExceededError(subscriptionService.getMaxLists(g));
-        }
+      if (isTemplate && atListLimit()) {
+        throw new ItemLimitExceededError(subscriptionService.getMaxLists(g));
       }
       await addFolder(name, selectedFolderId ?? null, isTemplate ? 'template-folder' : 'folder');
     } catch (error) {
@@ -96,8 +102,7 @@ export function AppContainer({
   };
 
   const handleAddTemplateClick = () => {
-    if (listCount === null) throw new Error('A list was added before the folder tree was ready');
-    if (subscriptionService.isAtListLimit(g, listCount)) {
+    if (atListLimit()) {
       setUpgradeReason(`${subscriptionService.getMaxLists(g)} list limit reached`);
       openDialog('showUpgrade');
     } else {

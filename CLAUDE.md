@@ -193,7 +193,8 @@ data into `useState`.
 - **Soft delete**: mark `archived: true` (or tombstone via the handle), never hard-delete.
 - **Own and shared folders** come from `useFolderTree('folder')` (`@/rowboat`): `mine` is the account's
   own trees, `shared` everything else visible. The list limit is `useOwnListCount()`, a number or null
-  while not `ready`. Pass it into `subscriptionService`; never work out ownership from `created_by`.
+  while not `ready`. A list counts only for the tree's owner, so adding one to a shared folder checks no
+  limit. Pass the count into `subscriptionService`; never work out ownership from `created_by`.
 - **What the person may do in a folder** comes from `useFolderAccess(id)` (`write`, `share`, `owner`),
   which wraps `useFolderRole` in one rule, `folderAccess` (`src/lib/folderAccess.ts`). Don't compare roles
   in components. Any new write path checks `write`: a reader's write is refused and dropped. A write the

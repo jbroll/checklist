@@ -12,7 +12,6 @@ import { makeGraph } from '@/test/rowboat';
 import type { UserSettingsRow } from '../../shared/schema.js';
 import {
   buildDefaultUserSettings,
-  canCreateList,
   createCheckoutSession,
   createPortalSession,
   ensureUserSettings,
@@ -203,28 +202,6 @@ describe('SubscriptionService', () => {
     it('should use plus limits for beta users', () => {
       const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'beta' });
       expect(isAtListLimit(g, 3)).toBe(false); // Beta gets plus limits (30)
-    });
-  });
-
-  describe('canCreateList', () => {
-    it('should return true when under limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
-      expect(canCreateList(g, 2)).toBe(true);
-    });
-
-    it('should return false when at limit', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'active' });
-      expect(canCreateList(g, 3)).toBe(false);
-    });
-
-    it('should return true for unlimited tier', () => {
-      const g = makeAccount({ subscriptionTier: 'enterprise', subscriptionStatus: 'active' });
-      expect(canCreateList(g, 999)).toBe(true);
-    });
-
-    it('should allow more lists for beta users', () => {
-      const g = makeAccount({ subscriptionTier: 'free', subscriptionStatus: 'beta' });
-      expect(canCreateList(g, 29)).toBe(true); // Under plus limit of 30
     });
   });
 

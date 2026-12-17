@@ -269,13 +269,6 @@ export function isAtListLimit(g: Graph, listCount: number): boolean {
 }
 
 /**
- * Check if user can create a new list
- */
-export function canCreateList(g: Graph, listCount: number): boolean {
-  return !isAtListLimit(g, listCount);
-}
-
-/**
  * Get the number of lists remaining before hitting the limit
  */
 export function getListsRemaining(g: Graph, listCount: number): number {
