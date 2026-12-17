@@ -8,6 +8,7 @@
 
 import type { RelationalGraph } from '@jbroll/rowboat-schema';
 import type { schema } from '@/schema/folder';
+import { DEFAULT_USER_SETTINGS, parseUserSettingsRow } from '@/schema/userSettingsData';
 import {
   DEFAULT_TIER_LIMITS,
   getEffectiveTier as getEffectiveTierFromBilling,
@@ -116,7 +117,8 @@ const SYNC_INTERVAL_MS = 60 * 60 * 1000;
 
 /** Read the per-user singleton settings row, or `undefined` for a brand-new user with no row yet. */
 function readSettings(g: Graph): UserSettingsRow | undefined {
-  return g.user_settings.all()[0]?.$data;
+  const row = g.user_settings.all()[0]?.$data;
+  return row ? parseUserSettingsRow(row) : undefined;
 }
 
 /**
@@ -128,13 +130,8 @@ export function buildDefaultUserSettings(id: string, ownerGroupId: string): User
   return {
     id,
     owner_group_id: ownerGroupId,
-    default_autocomplete_domain: 'none',
-    enable_auto_categorization: true,
-    subscription_tier: 'free',
-    subscription_status: 'beta',
+    ...DEFAULT_USER_SETTINGS,
     subscription_ends_at: 0,
-    max_lists: TIER_LIMITS.free.maxLists,
-    session_retention_days: TIER_LIMITS.free.sessionRetentionDays,
     subscription_synced_at: 0,
     view_folder_expanded: {},
     view_template_category_expanded: {},

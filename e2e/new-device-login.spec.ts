@@ -11,7 +11,7 @@
  * Uses real email/password auth (CHECKLIST_TEST_AUTH=1, see e2e/helpers/rowboat-auth.ts):
  * signup on device 1, signin (same credentials) on device 2.
  */
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { uniqueFolderName } from './helpers/folder-name';
 import { waitForFolderPush } from './helpers/invite-helper';
 import { signInWithEmail, signUpAndSignIn, uniqueAuthedEmail } from './helpers/rowboat-auth';
@@ -148,6 +148,62 @@ test('a folder made while signed out keeps its list and item after sign-in, on e
     await expectNested(page2, folder, list);
     await clickRow(page2, list);
     await expect(page2.getByText(item).first()).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await device2.close();
+  }
+});
+
+async function openProfile(page: Page): Promise<void> {
+  await page.locator('header').first().getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
+}
+
+const setting = (page: Page, name: string) =>
+  page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) });
+
+test("a second device's sign-in keeps the account's settings", async ({ page, browser }) => {
+  test.slow();
+  const email = uniqueAuthedEmail('settings');
+  const password = 'Checklist-New-Device-2026!';
+
+  // The browser opened signed out first, so a new account must still end up with the defaults.
+  await signUpAndSignIn(page, { email, password, name: 'Settings Tester' });
+  await expect(page.getByText('Quick Errands')).toHaveCount(1, { timeout: 30_000 });
+  await openProfile(page);
+  await expect(setting(page, 'Autocomplete')).toContainText('Off');
+  await expect(setting(page, 'Auto-categorize')).toContainText('On');
+
+  // The domain is written last, so the push that carries it ends the wait for both.
+  const pushed = waitForFolderPush(page, 'grocery');
+  await setting(page, 'Auto-categorize').click();
+  await setting(page, 'Autocomplete').click();
+  await page.getByRole('menuitemradio', { name: 'Grocery' }).click();
+  await pushed;
+  await page.keyboard.press('Escape');
+  // The dialog reads the settings as it opens.
+  await openProfile(page);
+  await expect(setting(page, 'Autocomplete')).toContainText('Grocery');
+  await expect(setting(page, 'Auto-categorize')).toContainText('Off');
+  await page.keyboard.press('Escape');
+
+  const device2 = await browser.newContext();
+  const page2 = await device2.newPage();
+  try {
+    await page2.goto('/');
+    await page2.waitForLoadState('networkidle');
+    await signInWithEmail(page2, { email, password });
+    await expect(page2.getByText('Quick Errands')).toHaveCount(1, { timeout: 30_000 });
+
+    // A folder from device 2 reaching device 1 shows that both have synced since the sign-in.
+    const folder = uniqueFolderName('Settings Synced');
+    await createFolderIn(page2, null, folder);
+    await expect(folderRow(page, folder)).toBeVisible({ timeout: 60_000 });
+    for (const device of [page, page2]) {
+      await openProfile(device);
+      await expect(setting(device, 'Autocomplete')).toContainText('Grocery');
+      await expect(setting(device, 'Auto-categorize')).toContainText('Off');
+    }
   } finally {
     await device2.close();
   }

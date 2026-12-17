@@ -254,7 +254,9 @@ converges **identity-keyed singletons** (a row whose `id` equals its scope key â
 the one canonical `id = user.id` row instead of duplicating it (D2). Account-init provisioning
 (`provision`, run once the auth session and the claim have settled, and for a signed-in user
 after the first sync round that pulled) then: provisions the
-`user_settings` singleton, seeds the default "Quick Errands" list for genuinely-new
+`user_settings` singleton (signed out, with its keys only: a claim pushes every column written
+there over the account's saved settings, so the defaults are filled in on read, and stored only once
+a round shows that the account has none), seeds the default "Quick Errands" list for genuinely-new
 authenticated users (anonymous stores are never seeded â€” they are transient and claimed on
 sign-in, which duplicated the seed on every new-device login), auto-archives sessions past the tier's retention window, and re-asserts the subscription tier
 authoritatively from the backend so an adopted/stale cache can't leave a paying user downgraded.
