@@ -121,7 +121,7 @@ describe('useCheckListHierarchy', () => {
     expect(names(parent)).toEqual(['A', 'Moved', 'B']);
   });
 
-  it('deleteNode removes the children first', async () => {
+  it('deleteNode removes the folder and its children in one write, children first', async () => {
     const { result, add } = setup();
     const top = await add('Top');
     const mid = await add('Mid', top);
@@ -130,7 +130,9 @@ describe('useCheckListHierarchy', () => {
 
     await act(() => result.current.deleteNode(top));
 
-    expect(removeSpy.mock.calls.map(([id]) => id)).toEqual([leaf, mid, top]);
+    expect(removeSpy.mock.calls.map(([ids]) => ids)).toEqual([[leaf, mid, top]]);
+    expect(result.current.findById(top)).toBeUndefined();
+    expect(result.current.findById(leaf)).toBeUndefined();
   });
 
   it('archiveNode and unarchiveNode write the row alone', async () => {
